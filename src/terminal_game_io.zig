@@ -5,6 +5,7 @@ const print = std.debug.print;
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");
+const Action = @import("action_queue.zig").Action;
 
 /// TODO: Instead of using std.debug.print move to holding a file descriptor and printing/reading from
 /// that instead, should make it easier to adapt to a networked version send to the network
@@ -19,7 +20,7 @@ pub fn renderBoardDebug(board: *const GameBoard, flagBitset: *const FlagBitset) 
 }
 
 /// Loops until user provides valid input to terminal
-pub fn getUserInput(io: std.Io) anyerror!GameIo.Action {
+pub fn getUserInput(io: std.Io) anyerror!Action {
     var inputBuffer: [1024]u8 = undefined;
     var stdin_read_wrap = std.Io.File.stdin().readerStreaming(io, &inputBuffer);
     const reader = &stdin_read_wrap.interface;
@@ -82,7 +83,7 @@ fn printCellDebug(cell: GameBoard.Cell, flagged: bool) void {
 }
 
 /// Parses an action input string, returning badFormat error if not parsable
-fn parseAction(line: []const u8) !GameIo.Action {
+fn parseAction(line: []const u8) !Action {
     const rowStart: usize = first: for (0..line.len) |i| {
         const char = line[i];
         if (char == ' ') continue;
@@ -116,7 +117,7 @@ fn parseAction(line: []const u8) !GameIo.Action {
         colEnd = line.len - 1;
     }
 
-    return GameIo.Action{
+    return Action{
         .row = try std.fmt.parseInt(i32, line[rowStart .. rowEnd + 1], 10),
         .col = try std.fmt.parseInt(i32, line[colStart .. colEnd + 1], 10),
         .flag = flag,

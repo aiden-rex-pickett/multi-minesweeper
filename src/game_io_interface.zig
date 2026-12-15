@@ -3,14 +3,7 @@ const std = @import("std");
 
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
-
-/// info struct about a player action taken
-pub const Action = struct {
-    row: i32,
-    col: i32,
-    team: GameBoard.TEAM_WIDTH,
-    flag: bool,
-};
+const Action = @import("action_queue.zig").Action;
 
 /// The required methods to be a gameIo interface
 const reqMethods = .{

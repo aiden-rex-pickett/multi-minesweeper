@@ -66,29 +66,30 @@ pub fn main(init: std.process.Init) !void {
     var flagBitset = try FlagBitset.init(allocImpl.allocator(), gameBoard.width * gameBoard.height, numTeams);
     defer flagBitset.deinit();
 
-    var gameContext: GameContext = .{ .board = &gameBoard, .flags = &flagBitset };
+    const gameContext: GameContext = .{ .board = &gameBoard, .flags = &flagBitset };
 
     // --- RUN THE GAME --- //
-    try runGame(&gameContext, TerminalGameIo, init.io);
+    try runGame(gameContext, TerminalGameIo, init.io);
 }
 
+// Lightweight game context struct to wrap canonical game board operations
 const GameContext = struct {
     const Self = @This();
 
     board: *GameBoard,
     flags: *FlagBitset,
 
-    pub inline fn revealCell(self: *Self, team: GameBoard.TEAM_WIDTH, row: i32, col: i32) error{OutOfMemory}!GameBoard.RevealResult {
+    pub inline fn revealCell(self: Self, team: GameBoard.TEAM_WIDTH, row: i32, col: i32) error{OutOfMemory}!GameBoard.RevealResult {
         return self.board.revealCell(self.flags, team, row, col);
     }
 
-    pub inline fn toggleFlag(self: *Self, team: GameBoard.TEAM_WIDTH, row: i32, col: i32) error{ InvalidTeamNumber, InvalidCell }!void {
+    pub inline fn toggleFlag(self: Self, team: GameBoard.TEAM_WIDTH, row: i32, col: i32) error{ InvalidTeamNumber, InvalidCell }!void {
         const bitsetIndex = GameBoard.getCellIndex(@as(u32, @intCast(row)), @as(u32, @intCast(col)), self.board.width);
         return self.flags.toggleFlag(bitsetIndex, team);
     }
 };
 
-fn runGame(gameContext: *GameContext, GameIoImpl: anytype, io: std.Io) anyerror!void {
+fn runGame(gameContext: GameContext, GameIoImpl: anytype, io: std.Io) anyerror!void {
     comptime GameIo.validateGameIo(GameIoImpl);
 
     gameLoop: while (true) {
