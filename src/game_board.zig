@@ -9,6 +9,9 @@ const FlagBitset = @import("flag_bitset.zig");
 const Self = @This();
 
 pub const MAX_DIMENSION: u32 = 10_000;
+pub const MAX_TEAMS: TEAM_WIDTH = ~@as(TEAM_WIDTH, 0);
+
+pub const TEAM_WIDTH = u10;
 
 cells: []Cell, // Array of cells representing the board
 width: u32, // Board width
@@ -21,7 +24,7 @@ pub const Cell = packed struct(u16) {
     mine: bool,
     revealed: bool,
     neighbors: u4,
-    team: u10,
+    team: TEAM_WIDTH,
 };
 
 /// Initalizes a new Board of the provided width, height, and number of mines using the provided allocator.
@@ -114,7 +117,7 @@ const RevealResult = enum {
 };
 
 /// Reveals a cell, returning an enum representing what happened
-pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: u32, row: i32, col: i32) error{OutOfMemory}!RevealResult {
+pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, row: i32, col: i32) error{OutOfMemory}!RevealResult {
     // If either getting the cell or getting the bitset flagged status fails, then the row and column are invalid
     const cell = self.getCellMutable(row, col) orelse return .Invalid;
     const flagged = flagBitset.flagged(getCellIndex(@as(u32, @intCast(row)), @as(u32, @intCast(col)), self.width), team) catch return .Invalid;
@@ -123,6 +126,7 @@ pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: u32, row: i3
     if (cell.revealed or flagged) return .Nop;
 
     cell.revealed = true;
+    cell.team = team;
     if (cell.mine) return .Exploded;
 
     self.cellsLeft -= 1;
@@ -136,7 +140,7 @@ pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: u32, row: i3
 }
 
 /// Runs a flood fill from the provided row and column. It is assumed that the cell at row, column are valid, revealed, and have a neighbor count of 0
-fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: u32, row: u32, col: u32) error{OutOfMemory}!void {
+fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, row: u32, col: u32) error{OutOfMemory}!void {
     var queue = try self.allocator.alloc(u32, self.width * self.height); // Monotonic queue
     defer self.allocator.free(queue);
 
@@ -169,6 +173,7 @@ fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: u32, row: u32, co
             const flagged = flagBitset.flaggedUnchecked(newIndex, team);
             if (!newCell.revealed and !flagged) {
                 newCell.revealed = true;
+                newCell.team = team;
 
                 self.cellsLeft -= 1;
                 if (self.cellsLeft == 0) return;

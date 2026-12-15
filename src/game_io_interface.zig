@@ -8,8 +8,8 @@ const GameBoard = @import("game_board.zig");
 pub const Action = struct {
     row: i32,
     col: i32,
+    team: GameBoard.TEAM_WIDTH,
     flag: bool,
-    team: u32,
 };
 
 /// The required methods to be a gameIo interface
