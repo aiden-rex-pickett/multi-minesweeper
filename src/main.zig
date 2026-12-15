@@ -22,6 +22,7 @@ pub fn main(init: std.process.Init) !void {
     const rngImpl: std.Random.IoSource = .{ .io = init.io };
     const numTeams = 1;
 
+    // --- FIGURE OUT MEMORY NEEDED --- //
     const totalSize =
         FlagBitset.getBytesNeeded(OPTIONS.width * OPTIONS.height, numTeams) +
         GameBoard.getBytesNeeded(OPTIONS.width, OPTIONS.height);
@@ -29,12 +30,14 @@ pub fn main(init: std.process.Init) !void {
 
     print("BOARD: {}, FLAGS: {}, TOTAL: {}\n", .{ GameBoard.getBytesNeeded(OPTIONS.width, OPTIONS.height), FlagBitset.getBytesNeeded(OPTIONS.width * OPTIONS.height, numTeams), bufferSize });
 
-    const heapAllocate: bool = bufferSize > std.heap.page_size_max;
+    const heapAllocate: bool = bufferSize > std.heap.page_size_max; // Heap allocate if size needed > page size
     var stackBuff: [if (heapAllocate) 0 else bufferSize]u8 align(64) = undefined;
     const heapBuff: []u8 align(64) = try std.heap.page_allocator.alloc(u8, if (heapAllocate) bufferSize else 0);
+    defer if (heapAllocate) std.heap.page_allocator.free(heapBuff);
 
     var allocImpl = std.heap.FixedBufferAllocator.init(if (heapAllocate) heapBuff else &stackBuff);
 
+    // --- CREATE GAME BOARD AND FLAG BITSET MODEL --- //
     // Use debug alloc for comptime board parsing
     var debugAlloc = std.heap.DebugAllocator(.{}){};
     defer _ = debugAlloc.deinit();
@@ -49,21 +52,37 @@ pub fn main(init: std.process.Init) !void {
     var flagBitset = try FlagBitset.init(allocImpl.allocator(), gameBoard.width * gameBoard.height, numTeams);
     defer flagBitset.deinit();
 
-    try runGame(&gameBoard, &flagBitset, TerminalGameIo, init.io);
+    var gameContext: GameContext = .{ .board = &gameBoard, .flags = &flagBitset };
 
-    if (heapAllocate) std.heap.page_allocator.free(heapBuff);
+    // --- RUN THE GAME --- //
+    try runGame(&gameContext, TerminalGameIo, init.io);
 }
 
-fn runGame(gameBoard: *GameBoard, flagBitset: *FlagBitset, GameIoImpl: anytype, io: std.Io) anyerror!void {
+const GameContext = struct {
+    const Self = @This();
+
+    board: *GameBoard,
+    flags: *FlagBitset,
+
+    pub inline fn revealCell(self: *Self, team: GameBoard.TEAM_WIDTH, row: i32, col: i32) error{OutOfMemory}!GameBoard.RevealResult {
+        return self.board.revealCell(self.flags, team, row, col);
+    }
+
+    pub inline fn toggleFlag(self: *Self, team: GameBoard.TEAM_WIDTH, row: i32, col: i32) error{ InvalidTeamNumber, InvalidCell }!void {
+        const bitsetIndex = GameBoard.getCellIndex(@as(u32, @intCast(row)), @as(u32, @intCast(col)), self.board.width);
+        return self.flags.toggleFlag(bitsetIndex, team);
+    }
+};
+
+fn runGame(gameContext: *GameContext, GameIoImpl: anytype, io: std.Io) anyerror!void {
     comptime GameIo.validateGameIo(GameIoImpl);
 
     gameLoop: while (true) {
-        try GameIoImpl.renderBoard(gameBoard, flagBitset);
+        try GameIoImpl.renderBoard(gameContext.board, gameContext.flags);
 
         const userAction = try GameIoImpl.getUserInput(io);
         if (userAction.flag) {
-            const bitsetIndex = GameBoard.getCellIndex(@as(u32, @intCast(userAction.row)), @as(u32, @intCast(userAction.col)), gameBoard.width);
-            flagBitset.toggleFlag(bitsetIndex, userAction.team) catch |err| switch (err) {
+            gameContext.toggleFlag(userAction.team, userAction.row, userAction.col) catch |err| switch (err) {
                 error.InvalidTeamNumber => {
                     print("Invalid team number\n", .{});
                 },
@@ -71,7 +90,7 @@ fn runGame(gameBoard: *GameBoard, flagBitset: *FlagBitset, GameIoImpl: anytype, 
                     print("Invalid cell, idk how you clicked that parser wrong probably\n", .{});
                 },
             };
-        } else if (gameBoard.revealCell(flagBitset, userAction.team, userAction.row, userAction.col)) |result| {
+        } else if (gameContext.revealCell(userAction.team, userAction.row, userAction.col)) |result| {
             switch (result) {
                 .Exploded => {
                     print("OH NO. CELL AT {}, {} WAS A MINE!\n", .{ userAction.row, userAction.col });
@@ -97,7 +116,7 @@ fn runGame(gameBoard: *GameBoard, flagBitset: *FlagBitset, GameIoImpl: anytype, 
                 unreachable;
             },
         }
-        print("CELLS REMAIN: {}\n", .{gameBoard.cellsLeft});
+        print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
     }
 }
 

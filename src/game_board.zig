@@ -108,7 +108,7 @@ pub inline fn getCellIndex(row: u32, col: u32, width: u32) u32 {
 }
 
 /// Type returned by clickCell representing the result of the click
-const RevealResult = enum {
+pub const RevealResult = enum {
     Exploded,
     Safe,
     Win,
