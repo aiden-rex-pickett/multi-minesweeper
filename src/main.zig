@@ -16,6 +16,20 @@ const CUSTOM_OPTS = .{ .width = 100, .height = 100, .numMines = 0 };
 const comptimeInit = config.width != null and config.height != null and config.numMines != null;
 const OPTIONS = if (!comptimeInit) BEGINNER_OPTS else .{ .width = config.width.?, .height = config.height.?, .numMines = config.numMines.? };
 
+// TODO:
+//
+// Implement the networking stuff next. The general architecture is as follows:
+//   - main thread holds GameBoard, FlagBitset, ActionQueue, and whatever ServerContext is needed (tracking active connections for example)
+//   - main spwans a game thread with access to the GameBoard, FlagBitset, and ActionQueue to do all the serial game loop stuff (wait on pop from ActionQueue, apply to board, broadcast)
+//   - main listens for TCP connections and spawns per-client (at least right now) threads with pointers to ServerContext and ActionQueue, to push actions to the queue
+//
+// This means we need a thread-safe ActionQueue. This can be implemented with a Mutex and a Condition, which is a neat zig thing that allows a thread to sleep until a condition is true?
+// I am not entirely sure how it works but that seems to be the way to go so I dont wait on the queue in a busy loop.
+//
+// We also a need a client method that is simliar, polls the network for packets, parses them, pushes them onto the shared ActionQueue
+//
+// GameBoard and FlagBitset should be good for now, and updating them in the future shouldn't be that bad.
+
 pub fn main(init: std.process.Init) !void {
     comptime checkComptimeArgs();
 
