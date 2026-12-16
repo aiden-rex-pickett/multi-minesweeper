@@ -330,7 +330,7 @@ fn validateNeighborCounts(self: *const Self) bool {
 
 const gpa = std.heap.DebugAllocator(.{});
 
-test "too-many-mines" {
+test "game_board too-many-mines" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -345,7 +345,7 @@ test "too-many-mines" {
     }
 }
 
-test "mine-setup-validation" {
+test "game_board mine-setup-validation" {
     const min_width = 5;
     const min_height = 5;
     const max_width = 100;
@@ -395,7 +395,7 @@ test "mine-setup-validation" {
     }
 }
 
-test "get-mines-out-of-bounds" {
+test "game_board get-mines-out-of-bounds" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -424,7 +424,7 @@ test "get-mines-out-of-bounds" {
     }
 }
 
-test "invalid_dimension_low" {
+test "game_board invalid_dimension_low" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -435,7 +435,7 @@ test "invalid_dimension_low" {
     try testing.expectError(error.InvalidDimensions, Self.init(interface, 0, 10, 0, prng.random()));
 }
 
-test "invalid_dimension_high" {
+test "game_board invalid_dimension_high" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -449,7 +449,7 @@ test "invalid_dimension_high" {
     }
 }
 
-test "get_cell_mutable_pointer" {
+test "game_board get_cell_mutable_pointer" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -469,7 +469,7 @@ test "get_cell_mutable_pointer" {
     try testing.expect(game_board.validateNeighborCounts());
 }
 
-test "mine_click_looses" {
+test "game_board mine_click_looses" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -487,7 +487,7 @@ test "mine_click_looses" {
     try testing.expect(game_board.validateNeighborCounts());
 }
 
-test "flood_fill_fills" {
+test "game_board flood_fill_fills" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -511,7 +511,7 @@ test "flood_fill_fills" {
     }
 }
 
-test "flood_fill_doesnt_cross_flags" {
+test "game_board flood_fill_doesnt_cross_flags" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -537,7 +537,7 @@ test "flood_fill_doesnt_cross_flags" {
     }
 }
 
-test "flood_fill_over_other_flag_crosses" {
+test "game_board flood_fill_over_other_flag_crosses" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -562,7 +562,7 @@ test "flood_fill_over_other_flag_crosses" {
     }
 }
 
-test "click_on_flag_nop" {
+test "game_board click_on_flag_nop" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -580,7 +580,7 @@ test "click_on_flag_nop" {
     try testing.expect(try game_board.revealCell(&bitset, 1, 5, 5) == .Nop);
 }
 
-test "flood_fill_fills_after_flag_toggle_cycle" {
+test "game_board flood_fill_fills_after_flag_toggle_cycle" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -602,7 +602,7 @@ test "flood_fill_fills_after_flag_toggle_cycle" {
     try testing.expect(try game_board.revealCell(&bitset, 1, 0, 0) == .Win);
 }
 
-test "other_player_click_other_team_flag_works" {
+test "game_board other_player_click_other_team_flag_works" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -619,7 +619,7 @@ test "other_player_click_other_team_flag_works" {
     try testing.expect(try game_board.revealCell(&bitset, 2, 0, 0) == .Win);
 }
 
-test "flood_fill_doesnt_cross_numbered_gap" {
+test "game_board flood_fill_doesnt_cross_numbered_gap" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -655,7 +655,7 @@ test "flood_fill_doesnt_cross_numbered_gap" {
     }
 }
 
-test "flood_fill_crosses_0_gap" {
+test "game_board flood_fill_crosses_0_gap" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -679,7 +679,7 @@ test "flood_fill_crosses_0_gap" {
     try testing.expect(try board.revealCell(&bitset, 1, 6, 0) == .Win);
 }
 
-test "flood_fill_doesnt_cross_0_gap_when_team_flagged" {
+test "game_board flood_fill_doesnt_cross_0_gap_when_team_flagged" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -720,7 +720,7 @@ test "flood_fill_doesnt_cross_0_gap_when_team_flagged" {
     }
 }
 
-test "flood_fill_crosses_flagged_0_gap_when_other_team_flagged" {
+test "game_board flood_fill_crosses_flagged_0_gap_when_other_team_flagged" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -746,7 +746,7 @@ test "flood_fill_crosses_flagged_0_gap_when_other_team_flagged" {
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Win);
 }
 
-test "flood_fill_self_boxed_flags_no_win" {
+test "game_board flood_fill_self_boxed_flags_no_win" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -778,7 +778,7 @@ test "flood_fill_self_boxed_flags_no_win" {
     try testing.expect(board.cellsLeft == 5);
 }
 
-test "flood_fill_diagonal_0_gap_fills" {
+test "game_board flood_fill_diagonal_0_gap_fills" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -803,7 +803,7 @@ test "flood_fill_diagonal_0_gap_fills" {
     try testing.expect(try board.revealCell(&bitset, 1, 7, 7) == .Win);
 }
 
-test "flood_fill_diagonal_0_gap_fills_doesn't_win_mines_next_to_wall" {
+test "game_board flood_fill_diagonal_0_gap_fills_doesn't_win_mines_next_to_wall" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -829,7 +829,7 @@ test "flood_fill_diagonal_0_gap_fills_doesn't_win_mines_next_to_wall" {
     try testing.expect(board.cellsLeft == 2);
 }
 
-test "flood_fill_diagonal_number_gap_doesn't_win" {
+test "game_board flood_fill_diagonal_number_gap_doesn't_win" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -855,7 +855,7 @@ test "flood_fill_diagonal_number_gap_doesn't_win" {
     try testing.expect(try board.revealCell(&bitset, 1, 7, 7) == .Win);
 }
 
-test "flood_fill_diagonal_0_flagged_doesn't_win" {
+test "game_board flood_fill_diagonal_0_flagged_doesn't_win" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -895,7 +895,7 @@ test "flood_fill_diagonal_0_flagged_doesn't_win" {
     try testing.expect(try board4.revealCell(&bitset, 1, 0, 0) == .Safe);
 }
 
-test "flood_fill_one_gap_around_no_win" {
+test "game_board flood_fill_one_gap_around_no_win" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -922,7 +922,7 @@ test "flood_fill_one_gap_around_no_win" {
     try testing.expect(board.cellsLeft == 8);
 }
 
-test "flood_fill_one_gap_one_side_no_win" {
+test "game_board flood_fill_one_gap_one_side_no_win" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -949,7 +949,7 @@ test "flood_fill_one_gap_one_side_no_win" {
     try testing.expect(board.cellsLeft == 8);
 }
 
-test "flood_fill_two_gap_around_win" {
+test "game_board flood_fill_two_gap_around_win" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -975,7 +975,7 @@ test "flood_fill_two_gap_around_win" {
     try testing.expect(board.cellsLeft == 4);
 }
 
-test "flood_fill_flag_in_gap_goes_around" {
+test "game_board flood_fill_flag_in_gap_goes_around" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -1004,7 +1004,7 @@ test "flood_fill_flag_in_gap_goes_around" {
     try testing.expect(try board.revealCell(&bitset, 1, 4, 4) == .Win);
 }
 
-test "flood_fill_diagonal_0_flagged_wins_if_enemy_flag" {
+test "game_board flood_fill_diagonal_0_flagged_wins_if_enemy_flag" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();

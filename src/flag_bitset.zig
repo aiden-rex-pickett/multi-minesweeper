@@ -79,7 +79,7 @@ pub inline fn toggleFlagUnchecked(self: *Self, index: usize, team: usize) void {
 
 const gpa = std.heap.DebugAllocator(.{});
 
-test "set_flag_simple" {
+test "flag_bitset set_flag_simple" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -95,7 +95,7 @@ test "set_flag_simple" {
     }
 }
 
-test "toggle_flag_toggles" {
+test "flag_bitset toggle_flag_toggles" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -109,7 +109,7 @@ test "toggle_flag_toggles" {
     try testing.expect(!try bitset.flagged(50, 1));
 }
 
-test "toggle_all_all_set" {
+test "flag_bitset toggle_all_all_set" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -134,7 +134,7 @@ test "toggle_all_all_set" {
     }
 }
 
-test "toggle_all_alternating" {
+test "flag_bitset toggle_all_alternating" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -164,7 +164,7 @@ test "toggle_all_alternating" {
     }
 }
 
-test "toggle_flag_simple_multiple_teams" {
+test "flag_bitset toggle_flag_simple_multiple_teams" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -192,7 +192,7 @@ test "toggle_flag_simple_multiple_teams" {
     }
 }
 
-test "fresh_board_0s" {
+test "flag_bitset fresh_board_0s" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -206,7 +206,7 @@ test "fresh_board_0s" {
     }
 }
 
-test "big_board_middle" {
+test "flag_bitset big_board_middle" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -222,7 +222,7 @@ test "big_board_middle" {
     }
 }
 
-test "all_flags_set_on_one_team_none_on_other" {
+test "flag_bitset all_flags_set_on_one_team_none_on_other" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -246,7 +246,7 @@ test "all_flags_set_on_one_team_none_on_other" {
     }
 }
 
-test "adjacent_team_flags_top_and_bottom" {
+test "flag_bitset adjacent_team_flags_top_and_bottom" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -266,7 +266,7 @@ test "adjacent_team_flags_top_and_bottom" {
     }
 }
 
-test "discontiguous_team_flags_top_and_bottom" {
+test "flag_bitset discontiguous_team_flags_top_and_bottom" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -289,7 +289,7 @@ test "discontiguous_team_flags_top_and_bottom" {
     }
 }
 
-test "toggle_flag_many_many_teams" {
+test "flag_bitset toggle_flag_many_many_teams" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -310,7 +310,7 @@ test "toggle_flag_many_many_teams" {
     }
 }
 
-test "small_board_get_set" {
+test "flag_bitset small_board_get_set" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -326,7 +326,7 @@ test "small_board_get_set" {
     }
 }
 
-test "big_board_get_set" {
+test "flag_bitset big_board_get_set" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -342,7 +342,7 @@ test "big_board_get_set" {
     }
 }
 
-test "invalid_team_set_get" {
+test "flag_bitset invalid_team_set_get" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -361,7 +361,7 @@ test "invalid_team_set_get" {
     }
 }
 
-test "big_board_invalid" {
+test "flag_bitset big_board_invalid" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -372,7 +372,7 @@ test "big_board_invalid" {
     }
 }
 
-test "empty_board_invalid" {
+test "flag_bitset empty_board_invalid" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -380,7 +380,7 @@ test "empty_board_invalid" {
     try testing.expectError(error.InvalidDimensions, Self.init(interface, 0, 1));
 }
 
-test "too_many_teams_invalid" {
+test "flag_bitset too_many_teams_invalid" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -390,7 +390,7 @@ test "too_many_teams_invalid" {
     }
 }
 
-test "no_teams_invalid" {
+test "flag_bitset no_teams_invalid" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
