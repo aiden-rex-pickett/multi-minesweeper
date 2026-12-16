@@ -53,13 +53,12 @@ pub fn popBlocking(self: *Self, io: Io) error{Canceled}!Action {
     return action;
 }
 
-// TODO: Add tests for this bad boy
 // -------------------- TESTS -------------------- //
 
 const gpa = std.heap.DebugAllocator(.{});
 const testing = std.testing;
 
-test "hey" {
+test "basic queue behavior" {
     var alloc = gpa{};
     defer _ = alloc.deinit();
     const interface = alloc.allocator();
@@ -87,4 +86,119 @@ test "hey" {
     try testing.expectEqual((try q.popBlocking(testing.io)).row, 7);
     try testing.expectEqual((try q.popBlocking(testing.io)).row, 8);
     try testing.expectEqual((try q.popBlocking(testing.io)).row, 9);
+}
+
+test "full queue" {
+    var alloc = gpa{};
+    defer _ = alloc.deinit();
+    const interface = alloc.allocator();
+
+    var q = Self{ .queue = try interface.alloc(Action, 2) };
+    defer interface.free(q.queue);
+
+    try q.push(testing.io, .{ .row = 0, .col = 0, .flag = true, .team = 0 });
+    try q.push(testing.io, .{ .row = 1, .col = 0, .flag = true, .team = 0 });
+    try testing.expectError(error.QueueFull, q.push(testing.io, .{ .row = 2, .col = 0, .flag = true, .team = 0 }));
+}
+
+fn sleepAndAdd(q: *Self, io: Io, action: Action, secs: i64) void {
+    std.Io.sleep(io, .fromSeconds(secs), .awake) catch return;
+    q.push(io, action) catch return;
+}
+
+test "wait on empty queue works" {
+    var alloc = gpa{};
+    defer _ = alloc.deinit();
+    const interface = alloc.allocator();
+
+    var q = Self{ .queue = try interface.alloc(Action, 2) };
+    defer interface.free(q.queue);
+
+    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .row = 0, .col = 0, .flag = true, .team = 1000 }, 1 });
+    const result = try q.popBlocking(testing.io);
+    try testing.expectEqual(result.team, 1000);
+    t.join();
+}
+
+test "multiple pop calls on full then empty works" {
+    var alloc = gpa{};
+    defer _ = alloc.deinit();
+    const interface = alloc.allocator();
+
+    var q = Self{ .queue = try interface.alloc(Action, 5) };
+    defer interface.free(q.queue);
+
+    try q.push(testing.io, .{ .row = 0, .col = 0, .flag = true, .team = 0 });
+    try q.push(testing.io, .{ .row = 0, .col = 0, .flag = true, .team = 1 });
+    try q.push(testing.io, .{ .row = 0, .col = 0, .flag = true, .team = 2 });
+    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .row = 0, .col = 0, .flag = true, .team = 3 }, 1 });
+    const result = try q.popBlocking(testing.io);
+    try testing.expectEqual(result.team, 0);
+    try testing.expectEqual(q.count, 2);
+    t.join();
+    try testing.expectEqual(q.count, 3);
+}
+
+test "slow production consumption in right order" {
+    var alloc = gpa{};
+    defer _ = alloc.deinit();
+    const interface = alloc.allocator();
+
+    var q = Self{ .queue = try interface.alloc(Action, 5) };
+    defer interface.free(q.queue);
+
+    for (0..10) |i| {
+        (try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .row = 0, .col = 0, .flag = true, .team = @as(u10, @intCast(i)) }, 1 })).detach();
+    }
+
+    for (0..10) |i| {
+        try testing.expectEqual((try q.popBlocking(testing.io)).team, @as(u10, @intCast(i)));
+    }
+}
+
+test "ring buffer wraps head and tail cleanly" {
+    var alloc = gpa{};
+    defer _ = alloc.deinit();
+    const interface = alloc.allocator();
+
+    var q = Self{ .queue = try interface.alloc(Action, 3) };
+    defer interface.free(q.queue);
+
+    var next_team: u10 = 0;
+    for (0..10) |_| {
+        for (0..2) |_| {
+            try q.push(testing.io, .{ .row = 0, .col = 0, .flag = false, .team = next_team });
+            next_team += 1;
+        }
+        const a = try q.popBlocking(testing.io);
+        const b = try q.popBlocking(testing.io);
+        try testing.expectEqual(a.team, next_team - 2);
+        try testing.expectEqual(b.team, next_team - 1);
+    }
+    try testing.expectEqual(q.count, 0);
+}
+
+fn sleepThenAdd25(q: *Self, io: Io, secs: i64) void {
+    std.Io.sleep(io, .fromSeconds(secs), .awake) catch return;
+    for (0..25) |i| {
+        q.push(io, .{ .col = 0, .row = 0, .flag = true, .team = @as(u10, @intCast(i)) }) catch return;
+    }
+}
+
+test "many threads adding amount stays correct" {
+    var alloc = gpa{};
+    defer _ = alloc.deinit();
+    const interface = alloc.allocator();
+
+    var q = Self{ .queue = try interface.alloc(Action, 100) };
+    defer interface.free(q.queue);
+
+    for (0..4) |_| {
+        (try std.Thread.spawn(.{}, sleepThenAdd25, .{ &q, testing.io, 3 })).detach();
+    }
+
+    for (0..100) |_| {
+        const action = try q.popBlocking(testing.io);
+        try testing.expect(action.team >= 0 and action.team <= 24);
+    }
 }
