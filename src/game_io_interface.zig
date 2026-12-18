@@ -1,9 +1,9 @@
 /// This file holds struct definitions for polymorphic IO purposes, containing the required methods
 const std = @import("std");
 
+const Action = @import("action_queue.zig").Action;
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
-const Action = @import("action_queue.zig").Action;
 
 /// The required methods to be a gameIo interface
 const reqMethods = .{

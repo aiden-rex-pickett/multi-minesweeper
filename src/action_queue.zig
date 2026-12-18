@@ -1,6 +1,7 @@
 //! This struct represents a thread-safe queue for actions on the game board
 const std = @import("std");
 const Io = std.Io;
+const testing = std.testing;
 
 const GameBoard = @import("game_board.zig");
 
@@ -52,7 +53,7 @@ pub fn popBlocking(self: *Self, io: Io) error{ Canceled, QueueClosed }!Action {
 
     if (self.count == 0 and self.closed) return error.QueueClosed; // close offically once we drain the queue
 
-    const action: Action = self.queue[self.head];
+    const action = self.queue[self.head];
     self.head = if (self.head < self.queue.len - 1) self.head + 1 else 0;
     self.count -= 1;
     return action;
@@ -70,8 +71,6 @@ pub fn close(self: *Self, io: Io) error{Canceled}!void {
 // -------------------- TESTS -------------------- //
 
 const gpa = std.heap.DebugAllocator(.{});
-const testing = std.testing;
-
 test "action_queue basic queue behavior" {
     var alloc = gpa{};
     defer _ = alloc.deinit();

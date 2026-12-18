@@ -2,10 +2,10 @@
 const std = @import("std");
 const print = std.debug.print;
 
+const Action = @import("action_queue.zig").Action;
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");
-const Action = @import("action_queue.zig").Action;
 
 /// TODO: Instead of using std.debug.print move to holding a file descriptor and printing/reading from
 /// that instead, should make it easier to adapt to a networked version send to the network
