@@ -13,6 +13,7 @@ pub fn build(b: *std.Build) void {
         .name = "multi-minesweeper",
         .root_module = source_module,
     });
+    exe.use_llvm = true; // TODO: Revert for release, only using for raddbg support
     runStep(b, exe);
 
     b.installArtifact(exe);
