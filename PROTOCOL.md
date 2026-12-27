@@ -1,7 +1,7 @@
 # Network Protocol
 This document covers the network protocol for multi-minesweeper. All packets are encoded little endian, and fields are in the order they are listed in their respective tables.
 
-## Server Protocol
+## Server-Sent Packets
 This covers packets that will be sent by the server to clients
 
 The first byte sent down by the server will tell the client what kind of packet is coming next. There are 4 packet types:
@@ -13,7 +13,8 @@ The first byte sent down by the server will tell the client what kind of packet 
 |[Terminal](#Terminal)|`0x71`|Inform the client of game ending scenarios, either for this client or others|
 
 ### Sync
-Upon a client first connecting the server, a `0x70` Sync packet will be sent containing the width of the board, height of the board, number of mines on the board, and the team id assigned to that particular client. These should all be saved by the client to render the board and flag counter properly, as well as send correct packets back to the server using the assigned team id.
+***
+Upon a client first connecting the server, a Sync packet will be sent containing the width of the board, height of the board, number of mines on the board, and the team id assigned to that particular client. These should all be saved by the client to render the board and flag counter properly, as well as send correct packets back to the server using the assigned team id.
 |Field|Type|Purpose|
 |---|---|---|
 |`width`|`u32`|The width of the board|
@@ -24,6 +25,7 @@ Upon a client first connecting the server, a `0x70` Sync packet will be sent con
 Note: The packet is padded to the next multiple of 32, so the whole size of a Sync packet is 16 bytes.
 
 ### Reveal
+***
 Reveal packets are sent by the server to inform clients that a cell has been revealed by the team with the given team id.
 |Field|Type|Purpose|
 |---|---|---|
@@ -34,6 +36,7 @@ Reveal packets are sent by the server to inform clients that a cell has been rev
 Note: The packet is padded to the next multiple of 32, so the whole size of a Reveal packet is 8 bytes
 
 ### Flag
+***
 Flag packets are sent by the server to inform clients that a cell has been flagged by the team with the given team id.
 |Field|Type|Purpose|
 |---|---|---|
@@ -44,12 +47,16 @@ Flag packets are sent by the server to inform clients that a cell has been flagg
 Note: The packet is padded to the next multiple of 32, so the whole size of a Flag packet is 8 bytes
 
 ### Terminal
-<!-- TODO: -->
+***
+Terminal packets are sent by the server to inform clients of game ending scenarios, either for this client or for other clients
 |Field|Type|Purpose|
 |---|---|---|
+|`terminal_type`|`u1/bool`|`true` indicates the game ended because all non-mine cells were revealed, and `false` indicates that the team with `team_id` hit a mine and is now out of the game|
+|`idx`|`u31`|The index of the cell that caused the terminal event, which is a mine if `terminal_type == false` and the last unrevealed cell if `terminal_type == true`|
+|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that either ended the game or was eliminated due to hitting a mine|
 
-Note:
+Note: The packet is padded to the next multiple of 32, so the whole size of a Terminal packet is 8 bytes
 
-## Client Protocol
+## Client-Sent Packets
 This covers the packets that can be sent by the client to interact with the game server
 <!-- TODO: -->
