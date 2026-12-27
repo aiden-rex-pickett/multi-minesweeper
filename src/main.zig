@@ -1,4 +1,5 @@
 const std = @import("std");
+const net = std.Io.net;
 const print = std.debug.print;
 
 const config = @import("config");
@@ -69,6 +70,38 @@ pub fn main(init: std.process.Init) !void {
     const gameContext: GameContext = .{ .board = &gameBoard, .flags = &flagBitset };
 
     // --- RUN THE GAME --- //
+    const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
+
+    var server = try addr.listen(init.io, .{ .reuse_address = true });
+    defer server.deinit(init.io);
+
+    hey: while (true) {
+        const conn = try server.accept(init.io);
+        defer conn.close(init.io);
+
+        var readBuf: [1024]u8 = undefined;
+        var writeBuf: [1024]u8 = undefined;
+
+        var reader = conn.reader(init.io, &readBuf);
+        var writer = conn.writer(init.io, &writeBuf);
+
+        while (true) {
+            const line = reader.interface.takeDelimiterInclusive('\n') catch |err| switch (err) {
+                error.EndOfStream => {
+                    print("all done", .{});
+                    break :hey;
+                },
+                else => return err,
+            };
+
+            try writer.interface.print("You said {s}", .{line});
+            try writer.interface.flush();
+        } else {
+            print("All done", .{});
+            break :hey;
+        }
+    }
+
     try runGame(gameContext, TerminalGameIo, init.io);
 }
 
