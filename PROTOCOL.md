@@ -1,22 +1,39 @@
 # Network Protocol
-This document covers the network protocol for multi-minesweeper. All packets are encoded little endian
+This document covers the network protocol for multi-minesweeper. All packets are encoded little endian, and fields are in the order they are listed in their respective tables.
 
-### Server Protocol
+## Server Protocol
 This covers packets that will be sent by the server to clients
 
 The first byte sent down by the server will tell the client what kind of packet is coming next. There are 4 packet types:
 |Packet Type|Byte Identifier|Purpose|
 |---|---|---|
-|Sync|`0x70`|Inital syncronization between client and server upon connection|
-|Terminal|`0x71`|Inform the client of game ending scenarios, either for this client or others|
-|Reveal|`0x00`|Inform the client that a cell has been revealed|
-|Flag|`0x01`|Inform the client that a cell has been flagged|
+|[Sync](#Sync)|`0x70`|Inital syncronization between client and server upon connection|
+|[Reveal](#Reveal)|`0x00`|Inform the client that a cell has been revealed|
+|[Flag](#Flag)|`0x01`|Inform the client that a cell has been flagged|
+|[Terminal](#Terminal)|`0x71`|Inform the client of game ending scenarios, either for this client or others|
 
-Upon a client first connecting the server, a `0x70` Sync packet will be sent containing the width of the board, height of the board, number of mines on the board, and the team id assigned to that particular client.
+### Sync
+Upon a client first connecting the server, a `0x70` Sync packet will be sent containing the width of the board, height of the board, number of mines on the board, and the team id assigned to that particular client. These should all be saved by the client to render the board and flag counter properly, as well as send correct packets back to the server using the assigned team id.
 |Field|Type|Purpose|
 |---|---|---|
 |`width`|`u32`|The width of the board|
 |`height`|`u32`|The height of the board|
 |`num_mines`|`u32`|The number of mines on the board|
-### Client Protocol
+|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id assigned to the client receiving this packet|
+Note: The packet is padded to the next multiple of 32, so the whole size of a Sync packet is 16 bytes.
+
+### Reveal
+Reveal packets are sent by the server to inform clients that a cell has been revealed by the team with the given team id.
+|Field|Type|Purpose|
+|---|---|---|
+|`idx`|`u32`|The raw index into the board of the revealed cell (Computed using `idx = row * width + col`)|
+|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that revealed the cell|
+|`num_adj`|`u4`|The number of adjacent mines to this newly revealed cell, i.e the number to be displayed in the cell|
+Note: The packet is padded to the next multiple of 32, so the whole size of a Reveal packet is 8 bytes
+
+### Flag
+
+### Terminal
+
+## Client Protocol
 This covers the packets that can be sent by the client to interact with the game server
