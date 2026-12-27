@@ -20,6 +20,7 @@ Upon a client first connecting the server, a `0x70` Sync packet will be sent con
 |`height`|`u32`|The height of the board|
 |`num_mines`|`u32`|The number of mines on the board|
 |`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id assigned to the client receiving this packet|
+
 Note: The packet is padded to the next multiple of 32, so the whole size of a Sync packet is 16 bytes.
 
 ### Reveal
@@ -27,13 +28,28 @@ Reveal packets are sent by the server to inform clients that a cell has been rev
 |Field|Type|Purpose|
 |---|---|---|
 |`idx`|`u32`|The raw index into the board of the revealed cell (Computed using `idx = row * width + col`)|
-|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that revealed the cell|
 |`num_adj`|`u4`|The number of adjacent mines to this newly revealed cell, i.e the number to be displayed in the cell|
+|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that revealed the cell|
+
 Note: The packet is padded to the next multiple of 32, so the whole size of a Reveal packet is 8 bytes
 
 ### Flag
+Flag packets are sent by the server to inform clients that a cell has been flagged by the team with the given team id.
+|Field|Type|Purpose|
+|---|---|---|
+|`flag`|`u1/bool`|`true` if the flag is set, `false` if the flag is removed/unset|
+|`idx`|`u31`|The raw index into the board of the revealed cell (Computed using `idx = row * width + col`)|
+|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that flagged/unflagged the cell|
+
+Note: The packet is padded to the next multiple of 32, so the whole size of a Flag packet is 8 bytes
 
 ### Terminal
+<!-- TODO: -->
+|Field|Type|Purpose|
+|---|---|---|
+
+Note:
 
 ## Client Protocol
 This covers the packets that can be sent by the client to interact with the game server
+<!-- TODO: -->
