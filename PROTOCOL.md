@@ -1,6 +1,14 @@
 # Network Protocol
 This document covers the network protocol for multi-minesweeper. All packets are encoded little endian, and fields are in the order they are listed in their respective tables.
 
+## Protocol Flow
+The basic flow of the protocol is as follows:
+1. The user connects to the server
+2. The server sends a [Sync](#Sync) packet
+3. The client can now send any amount of valid [Client](#Client-Sent-Packet) packets, and the server may send back any amount of [Reveal](#Reveal), [Flag](#Flag), or [Terminal](#Terminal) packets of `type = false` to inform the client about updates to the board caused by any client
+4. Upon the server sending a [Terminal](#Terminal) packet with `type = true`, the game is considered over and all further packets sent by the client will be ignored. The server will not send any more update packets for this game.
+)
+
 ## Server-Sent Packets
 This covers packets that will be sent by the server to clients
 
@@ -51,13 +59,13 @@ Note: The packet is padded to the next multiple of 32, so the whole size of a Fl
 Terminal packets are sent by the server to inform clients of game ending scenarios, either for this client or for other clients
 |Field|Type|Purpose|
 |---|---|---|
-|`terminal_type`|`u1/bool`|`true` indicates the game ended because all non-mine cells were revealed, and `false` indicates that the team with `team_id` hit a mine and is now out of the game|
+|`type`|`u1/bool`|`true` indicates the game ended because all non-mine cells were revealed, and `false` indicates that the team with `team_id` hit a mine and is now out of the game|
 |`idx`|`u31`|The index of the cell that caused the terminal event, which is a mine if `terminal_type == false` and the last unrevealed cell if `terminal_type == true`|
 |`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that either ended the game or was eliminated due to hitting a mine|
 
 Note: The packet is padded to the next multiple of 32, so the whole size of a Terminal packet is 8 bytes
 
-## Client-Sent Packets
+## Client-Sent Packet
 There is a single packet type that the client can send to the server, that handles both revealing cells and flagging cells. It is 8 bytes, and has the following layout:
 |Field|Type|Purpose|
 |---|---|---|
