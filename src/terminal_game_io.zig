@@ -63,6 +63,24 @@ fn printBoard(board: *const GameBoard, flagBitset: *const FlagBitset, cellPrint:
     }
 }
 
+const team_colors = [_][]const u8{
+    "", // 0: None
+    "\x1b[31m", // 1: Red
+    "\x1b[32m", // 2: Green
+    "\x1b[33m", // 3: Yellow
+    "\x1b[34m", // 4: Blue
+    "\x1b[35m", // 5: Magenta
+    "\x1b[36m", // 6: Cyan
+    "\x1b[30m", // 7: Black
+};
+
+fn teamColorMap(teamId: u32) []const u8 {
+    if (teamId < team_colors.len) {
+        return team_colors[teamId];
+    }
+    return "";
+}
+
 /// Prints a single cell
 fn printCell(cell: GameBoard.Cell, flagged: bool) void {
     if (!cell.revealed) {
@@ -70,16 +88,20 @@ fn printCell(cell: GameBoard.Cell, flagged: bool) void {
     } else if (cell.mine) {
         print("| 💥 ", .{});
     } else {
+        print("{s}", .{teamColorMap(cell.team)});
         print("| {} ", .{cell.neighbors});
+        print("\x1b[0m", .{});
     }
 }
 
 /// Prints a single cell for debug purposes
 fn printCellDebug(cell: GameBoard.Cell, flagged: bool) void {
     print("|", .{});
+    print("{s}", .{teamColorMap(cell.team)});
     if (flagged) print("f", .{}) else print(" ", .{});
     if (cell.mine) print("●", .{}) else print("{}", .{cell.neighbors});
     if (cell.revealed) print("r", .{}) else print(" ", .{});
+    print("\x1b[0m", .{});
 }
 
 /// Parses an action input string, returning badFormat error if not parsable
@@ -118,8 +140,8 @@ fn parseAction(line: []const u8, width: u32) !Action {
     }
 
     return Action{
-        .idx = try std.fmt.parseInt(i32, line[rowStart .. rowEnd + 1], 10) * width + try std.fmt.parseInt(i32, line[colStart .. colEnd + 1], 10),
+        .idx = try std.fmt.parseInt(u31, line[rowStart .. rowEnd + 1], 10) * @as(u31, @intCast(width)) + try std.fmt.parseInt(u31, line[colStart .. colEnd + 1], 10),
         .flag = flag,
-        .team = 1, // Singleplayer
+        .teamId = undefined,
     };
 }

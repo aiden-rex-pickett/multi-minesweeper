@@ -41,7 +41,7 @@ pub fn main(init: std.process.Init) !void {
 
     const ioImpl = init.io;
     const rngImpl: std.Random.IoSource = .{ .io = ioImpl };
-    const numTeams = 1;
+    const numTeams = 4;
 
     // --- FIGURE OUT MEMORY NEEDED --- //
     const totalSize =
@@ -122,8 +122,8 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
     gameLoop: while (true) {
         const numDrained = try actionQueue.drainBlocking(io, &actionBuf);
         for (actionBuf[0..numDrained]) |clientAction| {
+            print("{any}\n", .{clientAction});
             if (clientAction.flag) {
-                print("FLAG", .{});
                 gameContext.toggleFlag(clientAction.teamId, clientAction.idx) catch |err| switch (err) {
                     error.InvalidTeamNumber => {
                         print("Invalid team number\n", .{});
@@ -157,7 +157,7 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
                 unreachable;
             }
             print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
-            try StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
+            try StderrDebugGameIo.renderBoardDebug(gameContext.board, gameContext.flags); // DEBUG
         }
     }
 }

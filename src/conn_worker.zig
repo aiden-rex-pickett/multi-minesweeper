@@ -7,12 +7,11 @@ const PacketType = @import("packet_types.zig");
 const teamWidth = @import("game_board.zig").TEAM_WIDTH;
 
 pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQueue, teamId: teamWidth) !void {
-    _ = teamId; // autofix
     var readBuf: [1028]u8 = undefined;
     var reader = conn.reader(io, &readBuf);
 
     while (reader.interface.takeStruct(PacketType.Client, .little)) |action| {
-        // if (action.teamId != teamId or action.pad != 0) return error.BadClientPacket;
+        if (action.teamId != teamId or action.pad != 0) return error.BadClientPacket;
 
         actionQueue.push(io, action) catch |err| switch (err) {
             error.QueueFull => std.debug.print("FULL", .{}),
