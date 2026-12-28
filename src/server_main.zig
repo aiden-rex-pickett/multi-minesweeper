@@ -1,15 +1,17 @@
+//! Entrypoint for the server executable
+
 const std = @import("std");
 const net = std.Io.net;
 const print = std.debug.print;
 
 const config = @import("config");
 
-const PacketType = @import("packet_types.zig");
 const ActionQueue = @import("action_queue.zig");
 const ConnWorker = @import("conn_worker.zig");
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");
+const PacketType = @import("packet_types.zig");
 const StderrDebugGameIo = @import("terminal_game_io.zig");
 
 const BEGINNER_OPTS = .{ .width = 9, .height = 9, .numMines = 10 };
@@ -118,17 +120,16 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
     var popBuf: [256]PacketType.Client = undefined;
 
     gameLoop: while (true) {
-        // try StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
-
         const numDrained = try actionQueue.drainBlocking(io, &popBuf);
         for (popBuf[0..numDrained]) |clientAction| {
             if (clientAction.flag) {
+                print("FLAG", .{});
                 gameContext.toggleFlag(clientAction.teamId, clientAction.idx) catch |err| switch (err) {
                     error.InvalidTeamNumber => {
-                        // print("Invalid team number\n", .{});
+                        print("Invalid team number\n", .{});
                     },
                     error.InvalidCell => {
-                        // print("Invalid cell, idk how you clicked that parser wrong probably\n", .{});
+                        print("Invalid cell, idk how you clicked that parser wrong probably\n", .{});
                     },
                 };
             } else if (gameContext.revealCell(clientAction.teamId, clientAction.idx)) |result| {
@@ -148,15 +149,16 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
                         print("That did nothing...\n", .{});
                     },
                     .Invalid => {
-                        // print("Click a valid cell please\n", .{});
+                        print("Click a valid cell please\n", .{});
                     },
                 }
             } else |err| {
                 print("MEMORY RAN OUT WHILE REVEALING CELLS, LIKELY DURING FLOOD FILL!!! {}", .{err});
                 unreachable;
             }
+            print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
+            try StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
         }
-        // print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
     }
 }
 

@@ -2,21 +2,45 @@ const std = @import("std");
 const Step = std.Build.Step;
 
 pub fn build(b: *std.Build) void {
-    const source_module = b.createModule(.{
-        .root_source_file = b.path("src/main.zig"),
-        .target = b.standardTargetOptions(.{}),
-        .optimize = b.standardOptimizeOption(.{}),
-    });
-    source_module.addOptions("config", comptimeBoardOptions(b, source_module));
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
 
-    const exe = b.addExecutable(.{
-        .name = "multi-minesweeper",
-        .root_module = source_module,
+    const server_module = b.createModule(.{
+        .root_source_file = b.path("src/server_main.zig"),
+        .target = target,
+        .optimize = optimize,
     });
-    exe.use_llvm = true; // TODO: Revert for release, only using for raddbg support
-    runStep(b, exe);
+    server_module.addOptions("config", comptimeBoardOptions(b, server_module));
 
-    b.installArtifact(exe);
+    const client_module = b.createModule(.{
+        .root_source_file = b.path("src/client_main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const server_exe = b.addExecutable(.{
+        .name = "multi-minesweeper-server",
+        .root_module = server_module,
+    });
+    server_exe.use_llvm = true; // TODO: Revert for release, only using for raddbg support
+
+    const client_exe = b.addExecutable(.{
+        .name = "multi-minesweeper-client",
+        .root_module = client_module,
+    });
+    client_exe.use_llvm = true; // TODO: Revert for release, only using for raddbg support
+
+    // const runArtifactStep = b.addRunArtifact(server_exe);
+    // const runStepArg = b.step("run", "build and run as well");
+    // runStepArg.dependOn(&runArtifactStep.step);
+
+    const serverArtifact = b.addInstallArtifact(server_exe, .{});
+    const serverBuildArg = b.step("server", "build the server executable");
+    serverBuildArg.dependOn(&serverArtifact.step);
+
+    const clientArtifact = b.addInstallArtifact(client_exe, .{});
+    const clientBuildArg = b.step("client", "build the client executable");
+    clientBuildArg.dependOn(&clientArtifact.step);
 }
 
 fn comptimeBoardOptions(b: *std.Build, source_module: *std.Build.Module) *Step.Options {
@@ -39,11 +63,4 @@ fn comptimeBoardOptions(b: *std.Build, source_module: *std.Build.Module) *Step.O
     }
 
     return options;
-}
-
-fn runStep(b: *std.Build, exe: *Step.Compile) void {
-    const runArtifactStep = b.addRunArtifact(exe);
-    const runStepArg = b.step("run", "build and run as well");
-
-    runStepArg.dependOn(&runArtifactStep.step);
 }

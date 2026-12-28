@@ -20,7 +20,7 @@ pub fn renderBoardDebug(board: *const GameBoard, flagBitset: *const FlagBitset) 
 }
 
 /// Loops until user provides valid input to terminal
-pub fn getUserInput(io: std.Io) anyerror!Action {
+pub fn getUserInput(io: std.Io, width: u32) anyerror!Action {
     var inputBuffer: [1024]u8 = undefined;
     var stdin_read_wrap = std.Io.File.stdin().readerStreaming(io, &inputBuffer);
     const reader = &stdin_read_wrap.interface;
@@ -28,7 +28,7 @@ pub fn getUserInput(io: std.Io) anyerror!Action {
     const format = "(Format: <row>,<col><f|\"\">)\n";
     print("Enter action {s}", .{format});
     while (try reader.takeDelimiter('\n')) |line| {
-        if (parseAction(line)) |action| return action else |_| {
+        if (parseAction(line, width)) |action| return action else |_| {
             print("Invalid format. {s}", .{format});
         }
     } else {
@@ -83,7 +83,7 @@ fn printCellDebug(cell: GameBoard.Cell, flagged: bool) void {
 }
 
 /// Parses an action input string, returning badFormat error if not parsable
-fn parseAction(line: []const u8) !Action {
+fn parseAction(line: []const u8, width: u32) !Action {
     const rowStart: usize = first: for (0..line.len) |i| {
         const char = line[i];
         if (char == ' ') continue;
@@ -118,8 +118,7 @@ fn parseAction(line: []const u8) !Action {
     }
 
     return Action{
-        .row = try std.fmt.parseInt(i32, line[rowStart .. rowEnd + 1], 10),
-        .col = try std.fmt.parseInt(i32, line[colStart .. colEnd + 1], 10),
+        .idx = try std.fmt.parseInt(i32, line[rowStart .. rowEnd + 1], 10) * width + try std.fmt.parseInt(i32, line[colStart .. colEnd + 1], 10),
         .flag = flag,
         .team = 1, // Singleplayer
     };

@@ -31,7 +31,7 @@ const reqMethods = .{
 
     .{ .name = "renderBoard", .signature = fn (board: *const GameBoard, flagBitset: *const FlagBitset) anyerror!void },
     .{ .name = "renderBoardDebug", .signature = fn (board: *const GameBoard, flagBitset: *const FlagBitset) anyerror!void },
-    .{ .name = "getUserInput", .signature = fn (io: std.Io) anyerror!Action },
+    .{ .name = "getUserInput", .signature = fn (io: std.Io, width: u32) anyerror!Action },
 };
 
 /// Validates that a given type T has the required methods to be a gameIo interface
