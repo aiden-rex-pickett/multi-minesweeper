@@ -30,10 +30,6 @@ pub fn build(b: *std.Build) void {
     });
     client_exe.use_llvm = true; // TODO: Revert for release, only using for raddbg support
 
-    // const runArtifactStep = b.addRunArtifact(server_exe);
-    // const runStepArg = b.step("run", "build and run as well");
-    // runStepArg.dependOn(&runArtifactStep.step);
-
     const serverArtifact = b.addInstallArtifact(server_exe, .{});
     const serverBuildArg = b.step("server", "build the server executable");
     serverBuildArg.dependOn(&serverArtifact.step);
@@ -41,6 +37,17 @@ pub fn build(b: *std.Build) void {
     const clientArtifact = b.addInstallArtifact(client_exe, .{});
     const clientBuildArg = b.step("client", "build the client executable");
     clientBuildArg.dependOn(&clientArtifact.step);
+
+    b.getInstallStep().dependOn(&serverArtifact.step);
+    b.getInstallStep().dependOn(&clientArtifact.step);
+
+    const serverRunArtifact = b.addRunArtifact(server_exe);
+    const serverRunStep = b.step("run:server", "build and run the server executable");
+    serverRunStep.dependOn(&serverRunArtifact.step);
+
+    const clientRunArtifact = b.addRunArtifact(client_exe);
+    const clientRunStep = b.step("run:client", "build and run the client executable");
+    clientRunStep.dependOn(&clientRunArtifact.step);
 }
 
 fn comptimeBoardOptions(b: *std.Build, source_module: *std.Build.Module) *Step.Options {

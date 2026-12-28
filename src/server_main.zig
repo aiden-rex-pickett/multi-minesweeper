@@ -117,11 +117,11 @@ const GameContext = struct {
 fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anyerror!void {
     comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
 
-    var popBuf: [256]PacketType.Client = undefined;
+    var actionBuf: [256]PacketType.Client = undefined;
 
     gameLoop: while (true) {
-        const numDrained = try actionQueue.drainBlocking(io, &popBuf);
-        for (popBuf[0..numDrained]) |clientAction| {
+        const numDrained = try actionQueue.drainBlocking(io, &actionBuf);
+        for (actionBuf[0..numDrained]) |clientAction| {
             if (clientAction.flag) {
                 print("FLAG", .{});
                 gameContext.toggleFlag(clientAction.teamId, clientAction.idx) catch |err| switch (err) {
