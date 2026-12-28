@@ -4,6 +4,9 @@ const print = std.debug.print;
 
 const config = @import("config");
 
+const PacketType = @import("packet_types.zig");
+const ActionQueue = @import("action_queue.zig");
+const ConnWorker = @import("conn_worker.zig");
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");
@@ -52,7 +55,7 @@ pub fn main(init: std.process.Init) !void {
 
     var allocImpl = std.heap.FixedBufferAllocator.init(if (heapAllocate) heapBuff else &stackBuff);
 
-    // --- CREATE GAME BOARD AND FLAG BITSET MODEL --- //
+    // --- CREATE GAME BOARD, FLAG BITSET MODEL, AND ACTION QUEUE --- //
     // Use debug alloc for comptime board parsing
     var debugAlloc = std.heap.DebugAllocator(.{}){};
     defer _ = debugAlloc.deinit();
@@ -69,37 +72,26 @@ pub fn main(init: std.process.Init) !void {
 
     const gameContext: GameContext = .{ .board = &gameBoard, .flags = &flagBitset };
 
+    var queueBuf: [256]PacketType.Client = undefined;
+    var actionQueue: ActionQueue = .{
+        .queue = &queueBuf,
+    };
+
     // --- RUN THE GAME --- //
     const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
 
     var server = try addr.listen(init.io, .{ .reuse_address = true });
+    var serverWriteBuf: [32]u8 = undefined;
     defer server.deinit(init.io);
 
-    hey: while (true) {
+    var nextTeamId: GameBoard.TEAM_WIDTH = 1;
+    while (true) : (nextTeamId += 1) {
         const conn = try server.accept(init.io);
-        defer conn.close(init.io);
 
-        var readBuf: [1024]u8 = undefined;
-        var writeBuf: [1024]u8 = undefined;
-
-        var reader = conn.reader(init.io, &readBuf);
-        var writer = conn.writer(init.io, &writeBuf);
-
-        while (true) {
-            const line = reader.interface.takeDelimiterInclusive('\n') catch |err| switch (err) {
-                error.EndOfStream => {
-                    print("all done", .{});
-                    break :hey;
-                },
-                else => return err,
-            };
-
-            try writer.interface.print("You said {s}", .{line});
-            try writer.interface.flush();
-        } else {
-            print("All done", .{});
-            break :hey;
-        }
+        var writer = conn.writer(init.io, &serverWriteBuf);
+        try writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little);
+        try writer.interface.flush();
+        (try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ init.io, conn, &actionQueue, nextTeamId, 1 })).detach();
     }
 
     try runGame(gameContext, TerminalGameIo, init.io);
