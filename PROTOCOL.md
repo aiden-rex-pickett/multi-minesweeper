@@ -1,5 +1,5 @@
 # Network Protocol
-This document covers the network protocol for multi-minesweeper. All packets are encoded little endian, and fields are in the order they are listed in their respective tables.
+This document covers the network protocol for multi-minesweeper. All packets are encoded little endian, and fields are in the order they are listed in their respective tables. See [`packet_types.zig`](src/packet_types.zig) for code definitions of all packet types.
 
 ## Protocol Flow
 The basic flow of the protocol is as follows:
@@ -25,8 +25,8 @@ Upon a client first connecting the server, a Sync packet will be sent containing
 |---|---|---|
 |`width`|`u32`|The width of the board|
 |`height`|`u32`|The height of the board|
-|`num_mines`|`u32`|The number of mines on the board|
-|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id assigned to the client receiving this packet|
+|`numMines`|`u32`|The number of mines on the board|
+|`teamId`|[`TEAM_WIDTH`](src/game_board.zig)|The team id assigned to the client receiving this packet|
 
 Note: The Reveal packet is padded out to 16 bytes
 
@@ -36,8 +36,8 @@ Reveal packets are sent by the server to inform clients that a cell has been rev
 |Field|Type|Purpose|
 |---|---|---|
 |`idx`|`u32`|The raw index into the board of the revealed cell (Computed using `idx = row * width + col`)|
-|`num_adj`|`u4`|The number of adjacent mines to this newly revealed cell, i.e the number to be displayed in the cell|
-|`team_id`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that revealed the cell|
+|`numAdj`|`u4`|The number of adjacent mines to this newly revealed cell, i.e the number to be displayed in the cell|
+|`teamId`|[`TEAM_WIDTH`](src/game_board.zig)|The team id of the team that revealed the cell|
 
 Note: The Reveal packet is padded out to 8 bytes
 
