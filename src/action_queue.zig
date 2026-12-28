@@ -52,6 +52,31 @@ pub fn popBlocking(self: *Self, io: Io) error{ Canceled, QueueClosed }!Action {
     return action;
 }
 
+/// Drains as many items as can fit in the provided out buffer from the queue, returing how many were drained
+pub fn drainBlocking(self: *Self, io: Io, out: []Action) error{ Canceled, QueueClosed }!usize {
+    try self.mutex.lock(io);
+    defer self.mutex.unlock(io);
+
+    while (self.count == 0 and !self.closed) {
+        try self.notEmpty.wait(io, &self.mutex);
+    }
+
+    if (self.count == 0 and self.closed) return error.QueueClosed; // close offically once we drain the queue
+
+    const n = @min(self.count, out.len);
+    const firstChunk = @min(n, self.queue.len - self.head);
+    @memcpy(out[0..firstChunk], self.queue[self.head .. self.head + firstChunk]);
+
+    if (n > firstChunk) {
+        const secondChunk = n - firstChunk;
+        @memcpy(out[firstChunk..n], self.queue[0..secondChunk]);
+    }
+
+    self.head = (self.head + n) % @as(u32, @intCast(self.queue.len));
+    self.count -= n;
+    return n;
+}
+
 /// Close the queue, informing waiters on popBlocking that nothing more will be coming through
 pub fn close(self: *Self, io: Io) error{Canceled}!void {
     try self.mutex.lock(io);
