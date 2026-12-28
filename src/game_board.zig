@@ -95,11 +95,25 @@ inline fn getCellMutable(self: *const Self, row: i32, col: i32) ?*Cell {
     return &self.cells[getCellIndex(@as(u32, @intCast(row)), @as(u32, @intCast(col)), self.width)];
 }
 
+/// Gets an optional pointer to the cell at the provided row and column.
+/// If the row and column are not valid the optional is empty, else the optional is populated
+inline fn getCellMutableFromIndex(self: *const Self, idx: u32) ?*Cell {
+    if (idx >= self.width * self.height) return null;
+    return &self.cells[idx];
+}
+
 /// Gets an optional constant pointer to the cell at the provided row and column.
 /// If the row and column are not valid the optional is empty, else the optional is populated
 pub inline fn getCell(self: *const Self, row: i32, col: i32) ?*const Cell {
     if (row < 0 or row >= self.height or col < 0 or col >= self.width) return null;
     return &self.cells[getCellIndex(@as(u32, @intCast(row)), @as(u32, @intCast(col)), self.width)];
+}
+
+/// Gets an optional constant pointer to the cell at the provided index
+/// If the row and column are not valid the optional is empty, else the optional is populated
+pub inline fn getCellFromIndex(self: *const Self, idx: u32) ?*const Cell {
+    if (idx >= self.width * self.height) return null;
+    return &self.cells[idx];
 }
 
 /// Basically a macro for doing 2d indexing in 1d array.
@@ -116,11 +130,17 @@ pub const RevealResult = enum {
     Nop,
 };
 
+/// Reveals a cell by row and column, returning an enum representing what happened
+pub inline fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, row: i32, col: i32) error{OutOfMemory}!RevealResult {
+    if (row < 0 or col < 0) return .Invalid;
+    return self.revealCellFromIndex(flagBitset, team, getCellIndex(@intCast(row), @intCast(col), self.width));
+}
+
 /// Reveals a cell, returning an enum representing what happened
-pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, row: i32, col: i32) error{OutOfMemory}!RevealResult {
+pub fn revealCellFromIndex(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, idx: u32) error{OutOfMemory}!RevealResult {
     // If either getting the cell or getting the bitset flagged status fails, then the row and column are invalid
-    const cell = self.getCellMutable(row, col) orelse return .Invalid;
-    const flagged = flagBitset.flagged(getCellIndex(@as(u32, @intCast(row)), @as(u32, @intCast(col)), self.width), team) catch return .Invalid;
+    const cell = self.getCellMutableFromIndex(idx) orelse return .Invalid;
+    const flagged = flagBitset.flagged(idx, team) catch return .Invalid;
 
     // If clicking a flagged or already revealed cell, it is a nop
     if (cell.revealed or flagged) return .Nop;
@@ -132,7 +152,7 @@ pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, 
     self.cellsLeft -= 1;
 
     if (cell.neighbors == 0)
-        try self.floodFill(flagBitset, team, @as(u32, @intCast(row)), @as(u32, @intCast(col)));
+        try self.floodFill(flagBitset, team, idx);
 
     if (self.cellsLeft == 0) return .Win;
 
@@ -140,13 +160,13 @@ pub fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, 
 }
 
 /// Runs a flood fill from the provided row and column. It is assumed that the cell at row, column are valid, revealed, and have a neighbor count of 0
-fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, row: u32, col: u32) error{OutOfMemory}!void {
+fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, idx: u32) error{OutOfMemory}!void {
     var queue = try self.allocator.alloc(u32, self.width * self.height); // Monotonic queue
     defer self.allocator.free(queue);
 
     var head: usize = 0;
     var tail: usize = 1;
-    queue[0] = getCellIndex(row, col, self.width);
+    queue[0] = idx;
 
     const directions = [_]struct { dr: i32, dc: i32 }{
         .{ .dr = -1, .dc = -1 }, .{ .dr = -1, .dc = 0 }, .{ .dr = -1, .dc = 1 },
