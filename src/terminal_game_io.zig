@@ -2,7 +2,7 @@
 const std = @import("std");
 const print = std.debug.print;
 
-const Action = @import("action_queue.zig").Action;
+const Action = @import("packet_types.zig").Client;
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");

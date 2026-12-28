@@ -71,16 +71,16 @@ test "action_queue basic queue behavior" {
 
     var q = Self{ .queue = try interface.alloc(Action, 256) };
     defer interface.free(q.queue);
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .team = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
 
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 0);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 1);
@@ -102,9 +102,9 @@ test "action_queue full queue" {
     var q = Self{ .queue = try interface.alloc(Action, 2) };
     defer interface.free(q.queue);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .team = 0 });
-    try testing.expectError(error.QueueFull, q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .team = 0 }));
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
+    try testing.expectError(error.QueueFull, q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 }));
 }
 
 fn sleepAndAdd(q: *Self, io: Io, action: Action, secs: i64) void {
@@ -120,9 +120,9 @@ test "action_queue wait on empty queue works" {
     var q = Self{ .queue = try interface.alloc(Action, 2) };
     defer interface.free(q.queue);
 
-    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .team = 1000 }, 1 });
+    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 1000 }, 1 });
     const result = try q.popBlocking(testing.io);
-    try testing.expectEqual(result.team, 1000);
+    try testing.expectEqual(result.teamId, 1000);
     t.join();
 }
 
@@ -134,12 +134,12 @@ test "action_queue multiple pop calls on full then empty works" {
     var q = Self{ .queue = try interface.alloc(Action, 5) };
     defer interface.free(q.queue);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .team = 1 });
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .team = 2 });
-    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .team = 3 }, 1 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 1 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 2 });
+    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 3 }, 1 });
     const result = try q.popBlocking(testing.io);
-    try testing.expectEqual(result.team, 0);
+    try testing.expectEqual(result.teamId, 0);
     try testing.expectEqual(q.count, 2);
     t.join();
     try testing.expectEqual(q.count, 3);
@@ -148,7 +148,7 @@ test "action_queue multiple pop calls on full then empty works" {
 fn addActionEveryNMs(q: *Self, io: Io, miliSecs: i64) void {
     for (0..10) |i| {
         std.Io.sleep(io, .fromMilliseconds(miliSecs), .awake) catch return;
-        q.push(io, .{ .idx = 0, .flag = false, .team = @as(u10, @intCast(i)) }) catch return;
+        q.push(io, .{ .idx = 0, .flag = false, .teamId = @as(u10, @intCast(i)) }) catch return;
     }
 }
 
@@ -164,7 +164,7 @@ test "action_queue slow production consumption in right order" {
 
     for (0..10) |i| {
         try std.Io.sleep(testing.io, .fromMilliseconds(60), .awake);
-        try testing.expectEqual((try q.popBlocking(testing.io)).team, @as(u10, @intCast(i)));
+        try testing.expectEqual((try q.popBlocking(testing.io)).teamId, @as(u10, @intCast(i)));
     }
 }
 
@@ -176,16 +176,16 @@ test "action_queue ring buffer wraps head and tail cleanly" {
     var q = Self{ .queue = try interface.alloc(Action, 3) };
     defer interface.free(q.queue);
 
-    var next_team: u10 = 0;
+    var next_teamId: u10 = 0;
     for (0..10) |_| {
         for (0..2) |_| {
-            try q.push(testing.io, .{ .idx = 0 + 0, .flag = false, .team = next_team });
-            next_team += 1;
+            try q.push(testing.io, .{ .idx = 0 + 0, .flag = false, .teamId = next_teamId });
+            next_teamId += 1;
         }
         const a = try q.popBlocking(testing.io);
         const b = try q.popBlocking(testing.io);
-        try testing.expectEqual(a.team, next_team - 2);
-        try testing.expectEqual(b.team, next_team - 1);
+        try testing.expectEqual(a.teamId, next_teamId - 2);
+        try testing.expectEqual(b.teamId, next_teamId - 1);
     }
     try testing.expectEqual(q.count, 0);
 }
@@ -193,7 +193,7 @@ test "action_queue ring buffer wraps head and tail cleanly" {
 fn sleepThenAdd25(q: *Self, io: Io, secs: i64) void {
     std.Io.sleep(io, .fromSeconds(secs), .awake) catch return;
     for (0..25) |i| {
-        q.push(io, .{ .idx = 0, .flag = true, .team = @as(u10, @intCast(i)) }) catch return;
+        q.push(io, .{ .idx = 0, .flag = true, .teamId = @as(u10, @intCast(i)) }) catch return;
     }
 }
 
@@ -212,7 +212,7 @@ test "action_queue many threads adding amount stays correct" {
     var seen: [25]u16 = @splat(0);
     for (0..100) |_| {
         const action = try q.popBlocking(testing.io);
-        seen[action.team] += 1;
+        seen[action.teamId] += 1;
     }
 
     for (seen) |val| {
@@ -240,7 +240,7 @@ test "action_queue close queue waiters exit" {
 
 fn sleepThenExpectQueueClosedError(q: *Self, io: Io, secs: i64, result: *bool) void {
     std.Io.sleep(io, .fromSeconds(secs), .awake) catch return;
-    result.* = q.push(io, .{ .idx = 0, .flag = false, .team = 0 }) == error.QueueClosed;
+    result.* = q.push(io, .{ .idx = 0, .flag = false, .teamId = 0 }) == error.QueueClosed;
 }
 
 test "action_queue multiple push after close get queue closed error" {
@@ -276,16 +276,16 @@ test "action_queue pop blocking first drains on closed queue then closes" {
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .team = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .team = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
 
     try q.close(testing.io);
 

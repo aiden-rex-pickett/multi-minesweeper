@@ -1,7 +1,7 @@
 /// This file holds struct definitions for polymorphic IO purposes, containing the required methods
 const std = @import("std");
 
-const Action = @import("action_queue.zig").Action;
+const Action = @import("packet_types.zig").Client;
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 
