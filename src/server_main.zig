@@ -30,7 +30,7 @@ const OPTIONS = if (config.boardFile) |_| {
 } else INTERMEDIATE_OPTS; // Default Fallback
 
 const MIN_TEAMS = 3;
-const WAIT_AFTER_MIN = 10;
+const WAIT_AFTER_READY = 10;
 
 // TODO:
 //
@@ -82,14 +82,24 @@ pub fn main2(init: std.process.Init) !void {
     _ = &serverWriteBuf; // autofix
     defer server.deinit(ioImpl);
 
+    // TODO: Think about this more
+    //
+    // I think it should actually send out sync packets, spawn all the worker threads and they
+    // should open up readers, but then we need to modify the queue to be openable but start closed,
+    // shouldn't be too hard. Should add tests for this tho when implemented
+    //
+    // Then we also have a hashset of connections to track the number of connections, and maybe validate in the
+    // game thread if team id maps to a real player one that is not disconnected? But then that is more thread contention so maybe not
+    //
+    // Then in the accept loop we do the if (connections >= MIN_TEAMS), start the game thread that will now just wait for
+    // WAIT_AFTER_READY seconds, create the flag bitset, and then from there start the game by opening the queue
     var nextTeamId: GameBoard.TEAM_WIDTH = 1;
     const initArenaAllocInterface = init.arena.allocator();
-    var connections: std.ArrayList(std.Io.net.Stream) = .initCapacity(initArenaAllocInterface, MIN_TEAMS);
+    var connections: std.ArrayList(std.Io.net.Stream) = .initCapacity(initArenaAllocInterface, MIN_TEAMS); // TODO: Change to hashset
     while (true) : (nextTeamId = if (nextTeamId == GameBoard.MAX_TEAMS) 0 else nextTeamId + 1) {
         const conn = server.accept(ioImpl);
         connections.append(initArenaAllocInterface, conn);
-        if (connections.items.len >= MIN_TEAMS) {
-        }
+        if (connections.items.len >= MIN_TEAMS) {}
     }
 }
 
