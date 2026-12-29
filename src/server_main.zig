@@ -72,7 +72,7 @@ pub fn main(init: std.process.Init) !void {
     defer gameBoard.deinit();
 
     // Create action queue with stack-allocated buffer
-    var queueBuf: [1028]PacketType.Client = undefined;
+    var queueBuf: [1024]PacketType.Client = undefined;
     var actionQueue = ActionQueue{ .queue = &queueBuf };
 
     const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
@@ -90,7 +90,8 @@ pub fn main(init: std.process.Init) !void {
     };
 
     print("WAITING FOR AT LEAST {} PLAYERS\n", .{MIN_TEAMS});
-    var started = false;
+
+    var started = std.atomic.Value(bool).init(false);
     while (true) {
         const conn = try server.accept(ioImpl);
 
@@ -108,7 +109,7 @@ pub fn main(init: std.process.Init) !void {
                 break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Full = {} } };
             });
 
-            if (started) {
+            if (started.load(.acquire)) {
                 break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Started = nextTeamId } };
             }
 
@@ -144,15 +145,14 @@ pub fn main(init: std.process.Init) !void {
         };
 
         print("CONNECTED PLAYERS: {}\n", .{connectionResult.numConnections});
-        if (connectionResult.numConnections >= MIN_TEAMS and !started) {
+        if (connectionResult.numConnections >= MIN_TEAMS and !started.load(.acquire)) {
             print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{WAIT_AFTER_READY});
-            const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &serverCtx, ioImpl });
+            const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &serverCtx, &started, ioImpl });
             gameThread.setName(ioImpl, "Game") catch {};
             gameThread.detach();
-            started = true;
         }
 
-        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, &actionQueue, &serverCtx, nextTeamId });
+        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, &serverCtx, nextTeamId });
         worker.setName(ioImpl, "Worker") catch {};
         worker.detach();
     }
@@ -166,8 +166,9 @@ pub const ServerContext = struct {
 };
 
 /// Starts the game, waiting for WAIT_AFTER_READY seconds then sending start packets to all active connections, then runs game
-fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, serverCtx: *ServerContext, io: std.Io) anyerror!void {
+fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, serverCtx: *ServerContext, started: *std.atomic.Value(bool), io: std.Io) anyerror!void {
     std.Io.sleep(io, .fromSeconds(WAIT_AFTER_READY), .awake) catch {};
+    started.store(true, .release);
     const numConnections = blk: {
         serverCtx.mutex.lockUncancelable(io);
         defer serverCtx.mutex.unlock(io);
@@ -375,7 +376,7 @@ pub fn oldMain(init: std.process.Init) !void {
     var flagBitset = try FlagBitset.init(allocInterface, gameBoard.width * gameBoard.height, numTeams);
     defer flagBitset.deinit();
 
-    var queueBuf: [1028]PacketType.Client = undefined;
+    var queueBuf: [1024]PacketType.Client = undefined;
     var actionQueue = ActionQueue{ .queue = &queueBuf };
 
     // --- RUN THE GAME --- //
