@@ -1,4 +1,5 @@
 //! This struct represents a bitset of flagged states for multiple teams
+//! TODO: This breaks once the team ids that are assigned are not strictly contiguious and starting at 1. Maybe just move to a hashset instead?
 
 const std = @import("std");
 const print = std.debug.print;

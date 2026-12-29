@@ -21,12 +21,24 @@ pub fn main(init: std.process.Init) !void {
     var reader = conn.reader(ioImpl, &readBuf);
     var writer = conn.writer(ioImpl, &writeBuf);
 
-    const syncPrefix: u8 = try reader.interface.takeByte();
-    if (syncPrefix != PacketTypes.SyncPrefix) return error.BadProtocol;
+    const syncPrefix = reader.interface.takeEnum(PacketTypes.Prefix, .little) catch |err| switch (err) {
+        error.InvalidEnumTag => return error.BadProtocol,
+        else => return error.BadProtocol,
+    };
+    if (syncPrefix != .Sync) return error.BadProtocol;
     const sync: PacketTypes.Sync = try reader.interface.takeStruct(PacketTypes.Sync, .little);
 
-    const start: u8 = try reader.interface.takeByte();
-    _ = start;
+    const next = reader.interface.takeEnum(PacketTypes.Prefix, .little) catch |err| switch (err) {
+        error.InvalidEnumTag => return error.BadProtocol,
+        else => return error.BadProtocol,
+    };
+    switch (next) {
+        .GameStarted, .GameFull => {
+            std.debug.print("GAME STARTED/FULL\n", .{});
+        },
+        .GameStart => {},
+        else => return error.BadProtocol,
+    }
 
     while (true) {
         var action = try StderrDebugGameIo.getUserInput(ioImpl, sync.width);

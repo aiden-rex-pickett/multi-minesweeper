@@ -14,7 +14,9 @@ The first byte sent down by the server will tell the client what kind of packet 
 |Packet Type|Byte Identifier|Purpose|Size|
 |---|---|---|---|
 |[Sync](#Sync)|`0x80`|Inital syncronization between client and server upon connection|16 bytes|
-|[Start](#Start)|`0x82`|Indicates to the client that the game has started|0 bytes (Reading this prefix alone indicates start)|
+|Game Start|`0x82`|Indicates to the client that the game has started|0 bytes (Packet is this prefix alone)|
+|Game Started|`0x83`|Indicates to the client that the game has already started. Any actions sent by the client are not valid|0 bytes (Packet is this prefix alone)|
+|Game Full|`0x84`|Indicates to the client that the game is full. Any actions sent by the client are not valid|0 bytes (Packet is this prefix alone)|
 |[Reveal](#Reveal)|`0x00`|Inform the client that a cell has been revealed|8 bytes|
 |[Flag](#Flag)|`0x01`|Inform the client that a cell has been flagged|8 bytes|
 |[Terminal](#Terminal)|`0x81`|Inform the client of game ending scenarios, either for this client or others|8 bytes|

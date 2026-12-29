@@ -30,8 +30,8 @@ else if (comptimeInit)
 else
     INTERMEDIATE_OPTS; // Default Fallback
 
-const MIN_TEAMS = 3;
-const WAIT_AFTER_READY = 10;
+const MIN_TEAMS = 2;
+const WAIT_AFTER_READY = 3;
 
 // TODO:
 //
@@ -91,32 +91,60 @@ pub fn main(init: std.process.Init) !void {
 
     print("WAITING FOR AT LEAST {} PLAYERS\n", .{MIN_TEAMS});
     var started = false;
-    var nextTeamId: GameBoard.TEAM_WIDTH = 1;
-    while (true) : (nextTeamId = if (nextTeamId == GameBoard.MAX_TEAMS) 1 else nextTeamId + 1) {
+    while (true) {
         const conn = try server.accept(ioImpl);
 
-        var writer = conn.writer(ioImpl, &serverWriteBuf);
-        _ = writeSync: {
-            writer.interface.writeByte(PacketType.SyncPrefix) catch |err| break :writeSync err;
-            writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little) catch |err| break :writeSync err;
-            writer.interface.flush() catch |err| break :writeSync err;
-        } catch {
-            conn.close(ioImpl);
-            nextTeamId -= 1; // Try same id again on next iteration
-            continue;
-        };
-
-        const numConnections = addConn: {
+        const connectionResult: struct { numConnections: u32, result: union(enum) {
+            Good: GameBoard.TEAM_WIDTH,
+            Started: GameBoard.TEAM_WIDTH,
+            Full,
+        } } = tryConnect: {
             serverCtx.mutex.lockUncancelable(ioImpl);
-            serverCtx.mutex.unlock(ioImpl);
+            defer serverCtx.mutex.unlock(ioImpl);
+
+            const nextTeamId: GameBoard.TEAM_WIDTH = @intCast(for (1..GameBoard.MAX_TEAMS) |teamId| {
+                if (serverCtx.connectionMap[teamId] == null) break teamId;
+            } else {
+                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Full = {} } };
+            });
+
+            if (started) {
+                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Started = nextTeamId } };
+            }
 
             serverCtx.connectionMap[nextTeamId] = conn;
             serverCtx.size += 1;
-            break :addConn serverCtx.size;
+            break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Good = nextTeamId } };
         };
 
-        print("CONNECTED PLAYERS: {}\n", .{numConnections});
-        if (numConnections >= MIN_TEAMS and !started) {
+        print("RESULT: {any}\n", .{connectionResult});
+        var writer = conn.writer(ioImpl, &serverWriteBuf);
+        const nextTeamId = writeSync: {
+            switch (connectionResult.result) {
+                .Started, .Good => |nextTeamId| {
+                    print("SENDING SYNC\n", .{});
+                    writer.interface.writeByte(@backingInt(PacketType.Prefix.Sync)) catch |err| break :writeSync err;
+                    writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little) catch |err| break :writeSync err;
+                    if (connectionResult.result == .Started) {
+                        writer.interface.writeByte(@backingInt(PacketType.Prefix.GameStarted)) catch |err| break :writeSync err;
+                    }
+                    writer.interface.flush() catch |err| break :writeSync err;
+                    break :writeSync nextTeamId;
+                },
+                .Full => {
+                    print("FULL\n", .{});
+                    writer.interface.writeByte(@backingInt(PacketType.Prefix.GameFull)) catch |err| break :writeSync err;
+                    writer.interface.flush() catch |err| break :writeSync err;
+                    continue;
+                },
+            }
+        } catch {
+            conn.close(ioImpl);
+            continue;
+        };
+
+        print("CONNECTED PLAYERS: {}\n", .{connectionResult.numConnections});
+        if (connectionResult.numConnections >= MIN_TEAMS and !started) {
             print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{WAIT_AFTER_READY});
             const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &serverCtx, ioImpl });
             gameThread.setName(ioImpl, "Game") catch {};
@@ -164,7 +192,7 @@ fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, serverCtx: *Serve
             const conn = connOptional orelse continue;
 
             var writer = conn.writer(io, &writeBuf);
-            try writer.interface.writeByte(PacketType.Start);
+            try writer.interface.writeByte(@backingInt(PacketType.Prefix.GameStart));
             try writer.interface.flush();
 
             connectionsLeft -= 1;
