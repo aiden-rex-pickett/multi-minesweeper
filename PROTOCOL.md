@@ -5,14 +5,16 @@ This document covers the network protocol for multi-minesweeper. All packets are
 The basic flow of the protocol is as follows:
 1. The user connects to the server
 2. The server sends a [Sync](#Sync) packet
-3. The client can now send any amount of valid [Client](#Client-Sent-Packet) packets, and the server may send back any amount of [Reveal](#Reveal), [Flag](#Flag), or [Terminal](#Terminal) packets of `type = false` to inform the client about updates to the board caused by any client
-4. Upon the server sending a [Terminal](#Terminal) packet with `type = true`, the game is considered over and all further packets sent by any client will be ignored. The server will not send any more update packets for this game.
+2. The server sends a [Start](#Sync) packet
+4. Upon receiving the [Start](#Start) packet, the client can now send any amount of valid [Start](#Client-Sent-Packet) packets, and the server may send back any amount of [Reveal](#Reveal), [Flag](#Flag), or [Terminal](#Terminal) packets of `type = false` to inform the client about updates to the board caused by any client
+5. Upon the server sending a [Terminal](#Terminal) packet with `type = true`, the game is considered over and all further packets sent by any client will be ignored. The server will not send any more update packets for this game.
 
 ## Server-Sent Packets
 The first byte sent down by the server will tell the client what kind of packet is coming next. There are 4 packet types:
 |Packet Type|Byte Identifier|Purpose|Size|
 |---|---|---|---|
 |[Sync](#Sync)|`0x80`|Inital syncronization between client and server upon connection|16 bytes|
+|[Start](#Start)|`0x82`|Indicates to the client that the game has started|0 bytes (Reading this prefix alone indicates start)|
 |[Reveal](#Reveal)|`0x00`|Inform the client that a cell has been revealed|8 bytes|
 |[Flag](#Flag)|`0x01`|Inform the client that a cell has been flagged|8 bytes|
 |[Terminal](#Terminal)|`0x81`|Inform the client of game ending scenarios, either for this client or others|8 bytes|

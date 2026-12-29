@@ -3,6 +3,13 @@
 const TEAM_WIDTH = @import("game_board.zig").TEAM_WIDTH;
 const TEAM_WIDTH_PAD = @Int(.unsigned, (@bitSizeOf(u32) - @bitSizeOf(TEAM_WIDTH)));
 
+// Prefixes indicating the type of packet sent by the server
+pub const SyncPrefix: u8 = 0x80;
+pub const Start: u8 = 0x82;
+pub const RevealPrefix: u8 = 0x00;
+pub const FlagPrefix: u8 = 0x01;
+pub const TerminalPrefix: u8 = 0x81;
+
 /// Upon a client first connecting the server, a Sync packet will be sent containing the width of the board,
 /// height of the board, number of mines on the board, and the team id assigned to that particular client.
 /// These should all be saved by the client to render the board and flag counter properly, as well as send
