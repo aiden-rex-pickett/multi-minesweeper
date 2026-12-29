@@ -192,7 +192,11 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
     var actionBuf: [256]PacketType.Client = undefined;
 
     gameLoop: while (true) {
-        const numDrained = try actionQueue.drainBlocking(io, &actionBuf);
+        const numDrained = actionQueue.drainBlocking(io, &actionBuf) catch {
+            print("QUEUE CLOSED\n", .{});
+            io.sleep(.fromMilliseconds(250), .awake) catch {};
+            continue;
+        };
         for (actionBuf[0..numDrained]) |clientAction| {
             print("{any}\n", .{clientAction});
             if (clientAction.flag) {

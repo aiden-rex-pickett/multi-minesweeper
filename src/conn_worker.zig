@@ -14,7 +14,8 @@ pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQ
         if (action.teamId != teamId or action.pad != 0) return error.BadClientPacket;
 
         actionQueue.push(io, action) catch |err| switch (err) {
-            error.QueueFull => std.debug.print("FULL", .{}),
+            error.QueueClosed => std.debug.print("CLOSED\n", .{}),
+            error.QueueFull => std.debug.print("FULL\n", .{}),
             else => {},
         };
     } else |err| switch (err) {
