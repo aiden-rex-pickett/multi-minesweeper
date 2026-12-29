@@ -53,7 +53,7 @@ fn printBoard(board: *const GameBoard, flagBitset: *const FlagBitset, cellPrint:
         print("{d:^3}", .{row});
         for (0..board.width) |col| {
             const cell = board.getCell(@intCast(row), @intCast(col)).?;
-            cellPrint(cell.*, flagBitset.flaggedUnchecked(GameBoard.getCellIndex(@intCast(row), @intCast(col), board.width), 1));
+            cellPrint(cell.*, flagBitset.flaggedUnchecked(1, GameBoard.getCellIndex(@intCast(row), @intCast(col), board.width)));
         }
         print("|\n   ", .{});
         for (0..board.width) |_| {
@@ -63,18 +63,18 @@ fn printBoard(board: *const GameBoard, flagBitset: *const FlagBitset, cellPrint:
     }
 }
 
-const team_colors = [_][]const u8{
-    "", // 0: None
-    "\x1b[31m", // 1: Red
-    "\x1b[32m", // 2: Green
-    "\x1b[33m", // 3: Yellow
-    "\x1b[34m", // 4: Blue
-    "\x1b[35m", // 5: Magenta
-    "\x1b[36m", // 6: Cyan
-    "\x1b[30m", // 7: Black
-};
-
 fn teamColorMap(teamId: u32) []const u8 {
+    const team_colors = [_][]const u8{
+        "", // 0: None
+        "\x1b[31m", // 1: Red
+        "\x1b[32m", // 2: Green
+        "\x1b[33m", // 3: Yellow
+        "\x1b[34m", // 4: Blue
+        "\x1b[35m", // 5: Magenta
+        "\x1b[36m", // 6: Cyan
+        "\x1b[30m", // 7: Black
+    };
+
     if (teamId < team_colors.len) {
         return team_colors[teamId];
     }
@@ -88,8 +88,9 @@ fn printCell(cell: GameBoard.Cell, flagged: bool) void {
     } else if (cell.mine) {
         print("| 💥 ", .{});
     } else {
+        print("| ", .{});
         print("{s}", .{teamColorMap(cell.team)});
-        print("| {} ", .{cell.neighbors});
+        print("{} ", .{cell.neighbors});
         print("\x1b[0m", .{});
     }
 }

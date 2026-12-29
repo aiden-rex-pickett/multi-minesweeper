@@ -140,7 +140,7 @@ pub inline fn revealCell(self: *Self, flagBitset: *const FlagBitset, team: TEAM_
 pub fn revealCellFromIndex(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, idx: u32) error{OutOfMemory}!RevealResult {
     // If either getting the cell or getting the bitset flagged status fails, then the row and column are invalid
     const cell = self.getCellMutableFromIndex(idx) orelse return .Invalid;
-    const flagged = flagBitset.flagged(idx, team) catch return .Invalid;
+    const flagged = flagBitset.flagged(team, idx) catch return .Invalid;
 
     // If clicking a flagged or already revealed cell, it is a nop
     if (cell.revealed or flagged) return .Nop;
@@ -190,7 +190,7 @@ fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, idx: 
             const newIndex = getCellIndex(@as(u32, @intCast(newRowSigned)), @as(u32, @intCast(newColSigned)), self.width);
             const newCell = &self.cells[newIndex];
 
-            const flagged = flagBitset.flaggedUnchecked(newIndex, team);
+            const flagged = flagBitset.flaggedUnchecked(team, newIndex);
             if (!newCell.revealed and !flagged) {
                 newCell.revealed = true;
                 newCell.team = team;
@@ -291,7 +291,7 @@ fn getBlueprintFromFormat(comptime fmt: []const u8) struct {
 }
 
 /// Helper to get board metadata (the first line) from a format
-inline fn boardMetadataFromFormat(comptime fmt: []const u8) struct {
+pub inline fn boardMetadataFromFormat(comptime fmt: []const u8) struct {
     width: u32,
     height: u32,
     cellCount: u32,
@@ -545,14 +545,14 @@ test "game_board flood_fill_doesnt_cross_flags" {
     defer bitset.deinit();
 
     try testing.expect(game_board.validateNeighborCounts());
-    try bitset.toggleFlag(55, 1);
+    try bitset.toggleFlag(1, 55);
 
     try testing.expect(try game_board.revealCell(&bitset, 1, 0, 0) == .Safe);
-    try testing.expect(try bitset.flagged(55, 1));
+    try testing.expect(try bitset.flagged(1, 55));
 
     for (0..100) |i| {
         if (i == 55) continue;
-        try testing.expect(!try bitset.flagged(i, 1));
+        try testing.expect(!try bitset.flagged(1, i));
         try testing.expect(game_board.validateNeighborCounts());
     }
 }
@@ -570,15 +570,15 @@ test "game_board flood_fill_over_other_flag_crosses" {
     var bitset: FlagBitset = try FlagBitset.init(interface, 100, 2);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(55, 1);
+    try bitset.toggleFlag(1, 55);
 
     try testing.expect(try game_board.revealCell(&bitset, 2, 0, 0) == .Win);
-    try testing.expect(try bitset.flagged(55, 1));
+    try testing.expect(try bitset.flagged(1, 55));
 
     for (0..100) |i| {
-        try testing.expect(!try bitset.flagged(i, 2));
+        try testing.expect(!try bitset.flagged(2, i));
         if (i == 55) continue;
-        try testing.expect(!try bitset.flagged(i, 1));
+        try testing.expect(!try bitset.flagged(1, i));
     }
 }
 
@@ -595,7 +595,7 @@ test "game_board click_on_flag_nop" {
     var bitset: FlagBitset = try FlagBitset.init(interface, 100, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(55, 1);
+    try bitset.toggleFlag(1, 55);
 
     try testing.expect(try game_board.revealCell(&bitset, 1, 5, 5) == .Nop);
 }
@@ -614,10 +614,10 @@ test "game_board flood_fill_fills_after_flag_toggle_cycle" {
     defer bitset.deinit();
 
     for (0..100) |i| {
-        if (i % 2 == 0) try bitset.toggleFlag(0, 1);
+        if (i % 2 == 0) try bitset.toggleFlag(1, 0);
     }
     for (0..100) |i| {
-        if (i % 2 == 0) try bitset.toggleFlag(0, 1);
+        if (i % 2 == 0) try bitset.toggleFlag(1, 0);
     }
     try testing.expect(try game_board.revealCell(&bitset, 1, 0, 0) == .Win);
 }
@@ -635,7 +635,7 @@ test "game_board other_player_click_other_team_flag_works" {
     var bitset: FlagBitset = try FlagBitset.init(interface, 100, 2);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(0, 1);
+    try bitset.toggleFlag(1, 0);
     try testing.expect(try game_board.revealCell(&bitset, 2, 0, 0) == .Win);
 }
 
@@ -720,7 +720,7 @@ test "game_board flood_fill_doesnt_cross_0_gap_when_team_flagged" {
     var bitset: FlagBitset = try .init(interface, 6 * 7, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(Self.getCellIndex(3, 2, 6), 1);
+    try bitset.toggleFlag(1, Self.getCellIndex(3, 2, 6));
     try testing.expect(try board.revealCell(&bitset, 1, 6, 0) == .Safe);
     for (0..4) |row| {
         for (0..6) |col| {
@@ -761,7 +761,7 @@ test "game_board flood_fill_crosses_flagged_0_gap_when_other_team_flagged" {
     var bitset: FlagBitset = try .init(interface, 6 * 7, 2);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(getCellIndex(3, 3, 6), 2);
+    try bitset.toggleFlag(2, getCellIndex(3, 3, 6));
     try testing.expect(try board.revealCell(&bitset, 2, 6, 0) == .Safe);
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Win);
 }
@@ -787,11 +787,11 @@ test "game_board flood_fill_self_boxed_flags_no_win" {
     var bitset: FlagBitset = try .init(interface, 6 * 7, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(getCellIndex(2, 0, 6), 1);
-    try bitset.toggleFlag(getCellIndex(2, 1, 6), 1);
-    try bitset.toggleFlag(getCellIndex(2, 2, 6), 1);
-    try bitset.toggleFlag(getCellIndex(1, 2, 6), 1);
-    try bitset.toggleFlag(getCellIndex(0, 2, 6), 1);
+    try bitset.toggleFlag(1, getCellIndex(2, 0, 6));
+    try bitset.toggleFlag(1, getCellIndex(2, 1, 6));
+    try bitset.toggleFlag(1, getCellIndex(2, 2, 6));
+    try bitset.toggleFlag(1, getCellIndex(1, 2, 6));
+    try bitset.toggleFlag(1, getCellIndex(0, 2, 6));
 
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Safe);
     try testing.expect(try board.revealCell(&bitset, 1, 6, 0) == .Safe);
@@ -897,14 +897,14 @@ test "game_board flood_fill_diagonal_0_flagged_doesn't_win" {
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(getCellIndex(4, 4, 8), 1);
+    try bitset.toggleFlag(1, getCellIndex(4, 4, 8));
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Safe);
     var board2: Self = try .comptimeFormatInit(interface, format);
     defer board2.deinit();
     try testing.expect(try board2.revealCell(&bitset, 1, 7, 7) == .Safe);
 
-    try bitset.toggleFlag(getCellIndex(4, 4, 8), 1);
-    try bitset.toggleFlag(getCellIndex(3, 3, 8), 1);
+    try bitset.toggleFlag(1, getCellIndex(4, 4, 8));
+    try bitset.toggleFlag(1, getCellIndex(3, 3, 8));
 
     var board3: Self = try .comptimeFormatInit(interface, format);
     defer board3.deinit();
@@ -1017,10 +1017,10 @@ test "game_board flood_fill_flag_in_gap_goes_around" {
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(getCellIndex(4, 4, 8), 1);
+    try bitset.toggleFlag(1, getCellIndex(4, 4, 8));
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Safe);
     try testing.expect(board.cellsLeft == 1);
-    try bitset.toggleFlag(getCellIndex(4, 4, 8), 1);
+    try bitset.toggleFlag(1, getCellIndex(4, 4, 8));
     try testing.expect(try board.revealCell(&bitset, 1, 4, 4) == .Win);
 }
 
@@ -1046,14 +1046,14 @@ test "game_board flood_fill_diagonal_0_flagged_wins_if_enemy_flag" {
     var bitset: FlagBitset = try .init(interface, 8 * 8, 2);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(getCellIndex(4, 4, 8), 2);
+    try bitset.toggleFlag(2, getCellIndex(4, 4, 8));
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Win);
     var board2: Self = try .comptimeFormatInit(interface, format);
     defer board2.deinit();
     try testing.expect(try board2.revealCell(&bitset, 1, 7, 7) == .Win);
 
-    try bitset.toggleFlag(getCellIndex(4, 4, 8), 2);
-    try bitset.toggleFlag(getCellIndex(3, 3, 8), 2);
+    try bitset.toggleFlag(2, getCellIndex(4, 4, 8));
+    try bitset.toggleFlag(2, getCellIndex(3, 3, 8));
 
     var board3: Self = try .comptimeFormatInit(interface, format);
     defer board3.deinit();

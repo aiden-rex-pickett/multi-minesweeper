@@ -45,19 +45,19 @@ pub inline fn getBytesNeeded(cellSize: u32, numTeams: u32) u32 {
 }
 
 /// Tells if a cell is flagged for a team in the bitset
-pub inline fn flagged(self: *const Self, index: usize, team: usize) error{ InvalidTeamNumber, InvalidCell }!bool {
-    const bitsetIndex = try self.getBitsetIndex(index, team);
+pub inline fn flagged(self: *const Self, team: usize, index: usize) error{ InvalidTeamNumber, InvalidCell }!bool {
+    const bitsetIndex = try self.getBitsetIndex(team, index);
     return self.bitsets[bitsetIndex] & (@as(u64, 1) << @intCast(index & 63)) != 0;
 }
 
 /// Toggles the flagged state of a cell in the bitset
-pub inline fn toggleFlag(self: *Self, index: usize, team: usize) error{ InvalidTeamNumber, InvalidCell }!void {
-    const bitsetIndex = try self.getBitsetIndex(index, team);
+pub inline fn toggleFlag(self: *Self, team: usize, index: usize) error{ InvalidTeamNumber, InvalidCell }!void {
+    const bitsetIndex = try self.getBitsetIndex(team, index);
     self.bitsets[bitsetIndex] ^= (@as(u64, 1) << @intCast(index & 63));
 }
 
 /// This function gets the bitset index into the array, also checking the arguments and returns an error if they are invalid
-inline fn getBitsetIndex(self: *const Self, index: usize, team: usize) error{ InvalidTeamNumber, InvalidCell }!usize {
+inline fn getBitsetIndex(self: *const Self, team: usize, index: usize) error{ InvalidTeamNumber, InvalidCell }!usize {
     if (team > self.bitsets.len / self.teamSetWidth or team == 0)
         return error.InvalidTeamNumber;
 
@@ -66,12 +66,12 @@ inline fn getBitsetIndex(self: *const Self, index: usize, team: usize) error{ In
 }
 
 /// Unchecked version of flagged, don't use until production or you are sure it will speed things up
-pub inline fn flaggedUnchecked(self: *const Self, index: usize, team: usize) bool {
+pub inline fn flaggedUnchecked(self: *const Self, team: usize, index: usize) bool {
     return self.bitsets[((team - 1) * self.teamSetWidth) + index / 64] & (@as(u64, 1) << @intCast(index & 63)) != 0;
 }
 
 /// Unchecked version of toggleFlag, don't use until production or you are sure it will speed things up
-pub inline fn toggleFlagUnchecked(self: *Self, index: usize, team: usize) void {
+pub inline fn toggleFlagUnchecked(self: *Self, team: usize, index: usize) void {
     self.bitsets[((team - 1) * self.teamSetWidth) + index / 64] ^= (@as(u64, 1) << @intCast(index & 63));
 }
 
@@ -87,11 +87,11 @@ test "flag_bitset set_flag_simple" {
     var bitset = try Self.init(interface, 100, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(50, 1);
-    try testing.expect(try bitset.flagged(50, 1));
+    try bitset.toggleFlag(1, 50);
+    try testing.expect(try bitset.flagged(1, 50));
     for (0..100) |i| {
         if (i == 50) continue;
-        try testing.expect(!(try bitset.flagged(i, 1)));
+        try testing.expect(!(try bitset.flagged(1, i)));
     }
 }
 
@@ -103,10 +103,10 @@ test "flag_bitset toggle_flag_toggles" {
     var bitset = try Self.init(interface, 100, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(50, 1);
-    try testing.expect(try bitset.flagged(50, 1));
-    try bitset.toggleFlag(50, 1);
-    try testing.expect(!try bitset.flagged(50, 1));
+    try bitset.toggleFlag(1, 50);
+    try testing.expect(try bitset.flagged(1, 50));
+    try bitset.toggleFlag(1, 50);
+    try testing.expect(!try bitset.flagged(1, 50));
 }
 
 test "flag_bitset toggle_all_all_set" {
@@ -118,19 +118,19 @@ test "flag_bitset toggle_all_all_set" {
     defer bitset.deinit();
 
     for (0..100) |i| {
-        try bitset.toggleFlag(i, 1);
+        try bitset.toggleFlag(1, i);
     }
 
     for (0..100) |i| {
-        try testing.expect(try bitset.flagged(i, 1));
+        try testing.expect(try bitset.flagged(1, i));
     }
 
     for (0..100) |i| {
-        try bitset.toggleFlag(i, 1);
+        try bitset.toggleFlag(1, i);
     }
 
     for (0..100) |i| {
-        try testing.expect(!try bitset.flagged(i, 1));
+        try testing.expect(!try bitset.flagged(1, i));
     }
 }
 
@@ -144,23 +144,23 @@ test "flag_bitset toggle_all_alternating" {
 
     for (0..100) |i| {
         if (i % 2 == 0)
-            try bitset.toggleFlag(i, 1);
+            try bitset.toggleFlag(1, i);
     }
 
     for (0..100) |i| {
         if (i % 2 == 0) {
-            try testing.expect(try bitset.flagged(i, 1));
-        } else try testing.expect(!try bitset.flagged(i, 1));
+            try testing.expect(try bitset.flagged(1, i));
+        } else try testing.expect(!try bitset.flagged(1, i));
     }
 
     for (0..100) |i| {
-        try bitset.toggleFlag(i, 1);
+        try bitset.toggleFlag(1, i);
     }
 
     for (0..100) |i| {
         if (i % 2 == 0) {
-            try testing.expect(!try bitset.flagged(i, 1));
-        } else try testing.expect(try bitset.flagged(i, 1));
+            try testing.expect(!try bitset.flagged(1, i));
+        } else try testing.expect(try bitset.flagged(1, i));
     }
 }
 
@@ -172,23 +172,23 @@ test "flag_bitset toggle_flag_simple_multiple_teams" {
     var bitset = try Self.init(interface, 100, 2);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(50, 1);
-    try testing.expect(try bitset.flagged(50, 1));
+    try bitset.toggleFlag(1, 50);
+    try testing.expect(try bitset.flagged(1, 50));
     for (0..100) |i| {
         if (i == 50) continue;
-        try testing.expect(!(try bitset.flagged(i, 1)));
+        try testing.expect(!(try bitset.flagged(1, i)));
     }
     for (0..100) |i| {
-        try testing.expect(!try bitset.flagged(i, 2));
+        try testing.expect(!try bitset.flagged(2, i));
     }
-    try bitset.toggleFlag(50, 2);
-    for (0..100) |i| {
-        if (i == 50) continue;
-        try testing.expect(!(try bitset.flagged(i, 2)));
-    }
+    try bitset.toggleFlag(2, 50);
     for (0..100) |i| {
         if (i == 50) continue;
-        try testing.expect(!(try bitset.flagged(i, 1)));
+        try testing.expect(!(try bitset.flagged(2, i)));
+    }
+    for (0..100) |i| {
+        if (i == 50) continue;
+        try testing.expect(!(try bitset.flagged(1, i)));
     }
 }
 
@@ -201,7 +201,7 @@ test "flag_bitset fresh_board_0s" {
     defer bitset.deinit();
     for (1..1023) |team| {
         for (0..100_000) |i| {
-            try testing.expect(!try bitset.flagged(i, team));
+            try testing.expect(!try bitset.flagged(team, i));
         }
     }
 }
@@ -214,11 +214,11 @@ test "flag_bitset big_board_middle" {
     var bitset = try Self.init(interface, 1_000, 200);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(342, 1);
+    try bitset.toggleFlag(1, 342);
 
     for (0..1_000) |i| {
         if (i == 342) continue;
-        try testing.expect(!try bitset.flagged(i, 1));
+        try testing.expect(!try bitset.flagged(1, i));
     }
 }
 
@@ -233,15 +233,15 @@ test "flag_bitset all_flags_set_on_one_team_none_on_other" {
     for (0..10_000) |i| {
         for (1..1001) |teamNum| {
             if (teamNum % 2 == 0) {
-                try bitset.toggleFlag(i, teamNum);
+                try bitset.toggleFlag(teamNum, i);
             }
         }
     }
     for (0..10_000) |i| {
         for (1..1001) |teamNum| {
             if (teamNum % 2 == 1) {
-                try testing.expect(!try bitset.flagged(i, teamNum));
-            } else try testing.expect(try bitset.flagged(i, teamNum));
+                try testing.expect(!try bitset.flagged(teamNum, i));
+            } else try testing.expect(try bitset.flagged(teamNum, i));
         }
     }
 }
@@ -255,14 +255,14 @@ test "flag_bitset adjacent_team_flags_top_and_bottom" {
     defer bitset.deinit();
 
     for (0..64) |i| {
-        try bitset.toggleFlag(i, 1);
+        try bitset.toggleFlag(1, i);
     }
 
     for (0..64) |i| {
-        try testing.expect(try bitset.flagged(i, 1));
+        try testing.expect(try bitset.flagged(1, i));
     }
     for (0..64) |i| {
-        try testing.expect(!try bitset.flagged(i, 2));
+        try testing.expect(!try bitset.flagged(2, i));
     }
 }
 
@@ -275,17 +275,17 @@ test "flag_bitset discontiguous_team_flags_top_and_bottom" {
     defer bitset.deinit();
 
     for (0..64) |i| {
-        try bitset.toggleFlag(i, 1);
+        try bitset.toggleFlag(1, i);
     }
 
     for (0..64) |i| {
-        try testing.expect(try bitset.flagged(i, 1));
+        try testing.expect(try bitset.flagged(1, i));
     }
     for (0..64) |i| {
-        try testing.expect(!try bitset.flagged(i, 3));
+        try testing.expect(!try bitset.flagged(3, i));
     }
     for (0..64) |i| {
-        try testing.expect(!try bitset.flagged(i, 2));
+        try testing.expect(!try bitset.flagged(2, i));
     }
 }
 
@@ -298,13 +298,13 @@ test "flag_bitset toggle_flag_many_many_teams" {
     defer bitset.deinit();
 
     for (1..201) |teamNum| {
-        try bitset.toggleFlag(342, teamNum);
+        try bitset.toggleFlag(teamNum, 342);
     }
 
     for (1..201) |teamNum| {
         for (0..1_000) |i| {
-            if (i == 342) try testing.expect(try bitset.flagged(i, teamNum)) else {
-                try testing.expect(!try bitset.flagged(i, teamNum));
+            if (i == 342) try testing.expect(try bitset.flagged(teamNum, i)) else {
+                try testing.expect(!try bitset.flagged(teamNum, i));
             }
         }
     }
@@ -318,11 +318,11 @@ test "flag_bitset small_board_get_set" {
     var bitset = try Self.init(interface, 10, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(5, 1);
-    try testing.expect(try bitset.flagged(5, 1));
+    try bitset.toggleFlag(1, 5);
+    try testing.expect(try bitset.flagged(1, 5));
     for (0..10) |i| {
         if (i == 5) continue;
-        try testing.expect(!(try bitset.flagged(i, 1)));
+        try testing.expect(!(try bitset.flagged(1, i)));
     }
 }
 
@@ -334,11 +334,11 @@ test "flag_bitset big_board_get_set" {
     var bitset = try Self.init(interface, 100_000, 1);
     defer bitset.deinit();
 
-    try bitset.toggleFlag(50_000, 1);
-    try testing.expect(try bitset.flagged(50_000, 1));
+    try bitset.toggleFlag(1, 50_000);
+    try testing.expect(try bitset.flagged(1, 50_000));
     for (0..100_000) |i| {
         if (i == 50_000) continue;
-        try testing.expect(!(try bitset.flagged(i, 1)));
+        try testing.expect(!(try bitset.flagged(1, i)));
     }
 }
 
@@ -350,14 +350,14 @@ test "flag_bitset invalid_team_set_get" {
     var bitset = try Self.init(interface, 2000, 10);
     defer bitset.deinit();
     for (0..2000) |i| {
-        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(i, 0));
-        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(i, 11));
-        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(i, 12));
-        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(i, 12));
-        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(i, 0));
-        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(i, 11));
-        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(i, 12));
-        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(i, 12));
+        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(0, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(11, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(12, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.flagged(12, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(0, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(11, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(12, i));
+        try testing.expectError(error.InvalidTeamNumber, bitset.toggleFlag(12, i));
     }
 }
 
