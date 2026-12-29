@@ -19,15 +19,16 @@ const INTERMEDIATE_OPTS = .{ .width = 16, .height = 16, .numMines = 40 };
 const EXPERT_OPTS = .{ .width = 30, .height = 16, .numMines = 99 };
 const CUSTOM_OPTS = .{ .width = 100, .height = 100, .numMines = 0 };
 
-const boardFile = @embedFile("board_file");
+const BOARD_FILE_DATA = @embedFile("board_file");
+const BOARD_FILE_METADATA = GameBoard.boardMetadataFromFormat(BOARD_FILE_DATA);
 const comptimeInit = config.width != null and config.height != null and config.numMines != null;
 
-const OPTIONS = if (config.boardFile) |_| {
-    const formatMetadata = GameBoard.boardMetadataFromFormat(boardFile);
-    .{ .width = formatMetadata.width, .height = formatMetadata.height, .numMines = undefined }; // numMines determined by comptime format parser
-} else if (comptimeInit) {
-    .{ .width = config.width.?, .height = config.height.?, .numMines = config.numMines.? };
-} else INTERMEDIATE_OPTS; // Default Fallback
+const OPTIONS = if (config.boardFile) |_|
+    .{ .width = BOARD_FILE_METADATA.width, .height = BOARD_FILE_METADATA.height, .numMines = undefined } // numMines determined by comptime format parser
+else if (comptimeInit)
+    .{ .width = config.width.?, .height = config.height.?, .numMines = config.numMines.? }
+else
+    INTERMEDIATE_OPTS; // Default Fallback
 
 const MIN_TEAMS = 3;
 const WAIT_AFTER_READY = 10;
@@ -46,7 +47,7 @@ const WAIT_AFTER_READY = 10;
 //
 // GameBoard and FlagBitset should be good for now, and updating them in the future shouldn't be that bad.
 
-pub fn main2(init: std.process.Init) !void {
+pub fn main(init: std.process.Init) !void {
     comptime checkComptimeArgs();
 
     const ioImpl = init.io;
@@ -65,7 +66,7 @@ pub fn main2(init: std.process.Init) !void {
 
     // Create game board from either provided .board file or given options
     var gameBoard = if (config.boardFile) |_|
-        try GameBoard.comptimeFormatInit(allocInterface, boardFile)
+        try GameBoard.comptimeFormatInit(allocInterface, BOARD_FILE_DATA)
     else
         try GameBoard.init(allocInterface, OPTIONS.width, OPTIONS.height, OPTIONS.numMines, rngImpl.interface());
     defer gameBoard.deinit();
@@ -73,104 +74,109 @@ pub fn main2(init: std.process.Init) !void {
     // Create action queue with stack-allocated buffer
     var queueBuf: [1028]PacketType.Client = undefined;
     var actionQueue = ActionQueue{ .queue = &queueBuf };
-    _ = &actionQueue; // autofix
 
-    const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
-
-    var server = try addr.listen(ioImpl, .{ .reuse_address = true });
-    var serverWriteBuf: [32]u8 = undefined;
-    _ = &serverWriteBuf; // autofix
-    defer server.deinit(ioImpl);
-
-    // TODO: Think about this more
-    //
-    // I think it should actually send out sync packets, spawn all the worker threads and they
-    // should open up readers, but then we need to modify the queue to be openable but start closed,
-    // shouldn't be too hard. Should add tests for this tho when implemented
-    //
-    // Then we also have a hashset of connections to track the number of connections, and maybe validate in the
-    // game thread if team id maps to a real player one that is not disconnected? But then that is more thread contention so maybe not
-    //
-    // Then in the accept loop we do the if (connections >= MIN_TEAMS), start the game thread that will now just wait for
-    // WAIT_AFTER_READY seconds, create the flag bitset, and then from there start the game by opening the queue
-    var nextTeamId: GameBoard.TEAM_WIDTH = 1;
-    const initArenaAllocInterface = init.arena.allocator();
-    var connections: std.ArrayList(std.Io.net.Stream) = .initCapacity(initArenaAllocInterface, MIN_TEAMS); // TODO: Change to hashset
-    while (true) : (nextTeamId = if (nextTeamId == GameBoard.MAX_TEAMS) 0 else nextTeamId + 1) {
-        const conn = server.accept(ioImpl);
-        connections.append(initArenaAllocInterface, conn);
-        if (connections.items.len >= MIN_TEAMS) {}
-    }
-}
-
-pub fn main(init: std.process.Init) !void {
-    comptime checkComptimeArgs();
-
-    const ioImpl = init.io;
-    const rngImpl: std.Random.IoSource = .{ .io = ioImpl };
-    const numTeams = 4;
-
-    // --- FIGURE OUT MEMORY NEEDED --- //
-    const totalSize =
-        FlagBitset.getBytesNeeded(OPTIONS.width * OPTIONS.height, numTeams) +
-        GameBoard.getBytesNeeded(OPTIONS.width, OPTIONS.height);
-    const bufferSize = totalSize + (totalSize % 8); // Rounded up to next 64-bit alignment
-
-    print("BOARD: {}, FLAGS: {}, TOTAL: {}\n", .{ GameBoard.getBytesNeeded(OPTIONS.width, OPTIONS.height), FlagBitset.getBytesNeeded(OPTIONS.width * OPTIONS.height, numTeams), bufferSize });
-
-    const heapAllocate: bool = bufferSize > std.heap.page_size_max; // Heap allocate if size needed > page size
-    var stackBuff: [if (heapAllocate) 0 else bufferSize]u8 align(64) = undefined;
-    const heapBuff: []u8 align(64) = try std.heap.page_allocator.alloc(u8, if (heapAllocate) bufferSize else 0);
-    defer if (heapAllocate) std.heap.page_allocator.free(heapBuff);
-
-    var allocImpl = std.heap.FixedBufferAllocator.init(if (heapAllocate) heapBuff else &stackBuff);
-    const allocInterface = allocImpl.allocator();
-
-    // --- CREATE GAME BOARD, FLAG BITSET MODEL, AND ACTION QUEUE --- //
-    // Use debug alloc for comptime board parsing
-    var debugAlloc = std.heap.DebugAllocator(.{}){};
-    defer _ = debugAlloc.deinit();
-
-    var gameBoard = if (config.boardFile) |_|
-        // "board_file" is name of an anonymous import not a real file.
-        // This allows files from anywhere on the system to be used see build.zig for why.
-        try GameBoard.comptimeFormatInit(debugAlloc.allocator(), @embedFile("board_file"))
-    else
-        try GameBoard.init(allocInterface, OPTIONS.width, OPTIONS.height, OPTIONS.numMines, rngImpl.interface());
-    defer gameBoard.deinit();
-
-    var flagBitset = try FlagBitset.init(allocInterface, gameBoard.width * gameBoard.height, numTeams);
-    defer flagBitset.deinit();
-
-    var queueBuf: [1028]PacketType.Client = undefined;
-    var actionQueue = ActionQueue{ .queue = &queueBuf };
-
-    // --- RUN THE GAME --- //
     const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
 
     var server = try addr.listen(ioImpl, .{ .reuse_address = true });
     var serverWriteBuf: [32]u8 = undefined;
     defer server.deinit(ioImpl);
 
-    const gameThread = try std.Thread.spawn(.{}, runGame, .{ GameContext{ .board = &gameBoard, .flags = &flagBitset }, &actionQueue, ioImpl });
-    try gameThread.setName(ioImpl, "Game Thread");
-    gameThread.detach();
+    var connectionMap: [GameBoard.MAX_TEAMS]?std.Io.net.Stream = @splat(null);
 
+    var serverCtx = ServerContext{
+        .connectionMap = &connectionMap,
+        .size = @as(GameBoard.TEAM_WIDTH, 0),
+        .mutex = std.Io.Mutex.init,
+    };
+
+    print("WAITING FOR AT LEAST {} PLAYERS\n", .{MIN_TEAMS});
+    var started = false;
     var nextTeamId: GameBoard.TEAM_WIDTH = 1;
-    while (true) : (nextTeamId += 1) {
+    while (true) : (nextTeamId = if (nextTeamId == GameBoard.MAX_TEAMS) 1 else nextTeamId + 1) {
         const conn = try server.accept(ioImpl);
 
         var writer = conn.writer(ioImpl, &serverWriteBuf);
-        try writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little);
-        try writer.interface.flush();
+        _ = writeSync: {
+            writer.interface.writeByte(PacketType.SyncPrefix) catch |err| break :writeSync err;
+            writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little) catch |err| break :writeSync err;
+            writer.interface.flush() catch |err| break :writeSync err;
+        } catch {
+            conn.close(ioImpl);
+            nextTeamId -= 1; // Try same id again on next iteration
+            continue;
+        };
 
-        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, nextTeamId });
-        try worker.setName(ioImpl, "Worker");
+        const numConnections = addConn: {
+            serverCtx.mutex.lockUncancelable(ioImpl);
+            serverCtx.mutex.unlock(ioImpl);
+
+            serverCtx.connectionMap[nextTeamId] = conn;
+            serverCtx.size += 1;
+            break :addConn serverCtx.size;
+        };
+
+        print("CONNECTED PLAYERS: {}\n", .{numConnections});
+        if (numConnections >= MIN_TEAMS and !started) {
+            print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{WAIT_AFTER_READY});
+            const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &serverCtx, ioImpl });
+            gameThread.setName(ioImpl, "Game") catch {};
+            gameThread.detach();
+            started = true;
+        }
+
+        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, &actionQueue, &serverCtx, nextTeamId });
+        worker.setName(ioImpl, "Worker") catch {};
         worker.detach();
     }
 }
 
-// Lightweight game context struct to wrap canonical game board operations
+/// Server context struct to hold thread-safe info about active connections
+pub const ServerContext = struct {
+    connectionMap: *[GameBoard.MAX_TEAMS]?std.Io.net.Stream,
+    size: GameBoard.TEAM_WIDTH,
+    mutex: std.Io.Mutex = .init,
+};
+
+/// Starts the game, waiting for WAIT_AFTER_READY seconds then sending start packets to all active connections, then runs game
+fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, serverCtx: *ServerContext, io: std.Io) anyerror!void {
+    std.Io.sleep(io, .fromSeconds(WAIT_AFTER_READY), .awake) catch {};
+    const numConnections = blk: {
+        serverCtx.mutex.lockUncancelable(io);
+        defer serverCtx.mutex.unlock(io);
+
+        break :blk serverCtx.size;
+    };
+
+    var flagArena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var flagBitset = try FlagBitset.init(flagArena.allocator(), gameBoard.width * gameBoard.height, numConnections);
+    defer flagBitset.deinit();
+
+    try actionQueue.open(io);
+
+    sendStart: {
+        serverCtx.mutex.lockUncancelable(io);
+        defer serverCtx.mutex.unlock(io);
+
+        var writeBuf: [32]u8 = undefined;
+
+        var connectionsLeft = numConnections;
+        for (serverCtx.connectionMap) |connOptional| {
+            const conn = connOptional orelse continue;
+
+            var writer = conn.writer(io, &writeBuf);
+            try writer.interface.writeByte(PacketType.Start);
+            try writer.interface.flush();
+
+            connectionsLeft -= 1;
+            if (connectionsLeft == 0) break :sendStart;
+        }
+    }
+
+    print("STARTING GAME\n", .{});
+    try runGame(.{ .board = gameBoard, .flags = &flagBitset }, actionQueue, io);
+}
+
+/// Game context struct to wrap canonical game board operations
 const GameContext = struct {
     const Self = @This();
 
@@ -189,6 +195,7 @@ const GameContext = struct {
 fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anyerror!void {
     comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
 
+    try actionQueue.open(io);
     var actionBuf: [256]PacketType.Client = undefined;
 
     gameLoop: while (true) {
@@ -297,5 +304,73 @@ fn perfTestFlagged(alloc: std.mem.Allocator, rand: std.Random) !void {
     defer flagBitset.deinit();
     for (0..GameBoard.MAX_DIMENSION * 100) |_| {
         _ = flagBitset.flagged(rand.intRangeAtMost(usize, 0, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION), rand.intRangeAtMost(usize, 1, GameBoard.MAX_TEAMS)) catch unreachable;
+    }
+}
+
+// TODO: Remove eventually
+pub fn oldMain(init: std.process.Init) !void {
+    comptime checkComptimeArgs();
+
+    const ioImpl = init.io;
+    const rngImpl: std.Random.IoSource = .{ .io = ioImpl };
+    const numTeams = 4;
+
+    // --- FIGURE OUT MEMORY NEEDED --- //
+    const totalSize =
+        FlagBitset.getBytesNeeded(OPTIONS.width * OPTIONS.height, numTeams) +
+        GameBoard.getBytesNeeded(OPTIONS.width, OPTIONS.height);
+    const bufferSize = totalSize + (totalSize % 8); // Rounded up to next 64-bit alignment
+
+    print("BOARD: {}, FLAGS: {}, TOTAL: {}\n", .{ GameBoard.getBytesNeeded(OPTIONS.width, OPTIONS.height), FlagBitset.getBytesNeeded(OPTIONS.width * OPTIONS.height, numTeams), bufferSize });
+
+    const heapAllocate: bool = bufferSize > std.heap.page_size_max; // Heap allocate if size needed > page size
+    var stackBuff: [if (heapAllocate) 0 else bufferSize]u8 align(64) = undefined;
+    const heapBuff: []u8 align(64) = try std.heap.page_allocator.alloc(u8, if (heapAllocate) bufferSize else 0);
+    defer if (heapAllocate) std.heap.page_allocator.free(heapBuff);
+
+    var allocImpl = std.heap.FixedBufferAllocator.init(if (heapAllocate) heapBuff else &stackBuff);
+    const allocInterface = allocImpl.allocator();
+
+    // --- CREATE GAME BOARD, FLAG BITSET MODEL, AND ACTION QUEUE --- //
+    // Use debug alloc for comptime board parsing
+    var debugAlloc = std.heap.DebugAllocator(.{}){};
+    defer _ = debugAlloc.deinit();
+
+    var gameBoard = if (config.boardFile) |_|
+        // "board_file" is name of an anonymous import not a real file.
+        // This allows files from anywhere on the system to be used see build.zig for why.
+        try GameBoard.comptimeFormatInit(debugAlloc.allocator(), @embedFile("board_file"))
+    else
+        try GameBoard.init(allocInterface, OPTIONS.width, OPTIONS.height, OPTIONS.numMines, rngImpl.interface());
+    defer gameBoard.deinit();
+
+    var flagBitset = try FlagBitset.init(allocInterface, gameBoard.width * gameBoard.height, numTeams);
+    defer flagBitset.deinit();
+
+    var queueBuf: [1028]PacketType.Client = undefined;
+    var actionQueue = ActionQueue{ .queue = &queueBuf };
+
+    // --- RUN THE GAME --- //
+    const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
+
+    var server = try addr.listen(ioImpl, .{ .reuse_address = true });
+    var serverWriteBuf: [32]u8 = undefined;
+    defer server.deinit(ioImpl);
+
+    const gameThread = try std.Thread.spawn(.{}, runGame, .{ GameContext{ .board = &gameBoard, .flags = &flagBitset }, &actionQueue, ioImpl });
+    try gameThread.setName(ioImpl, "Game Thread");
+    gameThread.detach();
+
+    var nextTeamId: GameBoard.TEAM_WIDTH = 1;
+    while (true) : (nextTeamId += 1) {
+        const conn = try server.accept(ioImpl);
+
+        var writer = conn.writer(ioImpl, &serverWriteBuf);
+        try writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little);
+        try writer.interface.flush();
+
+        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, nextTeamId });
+        try worker.setName(ioImpl, "Worker");
+        worker.detach();
     }
 }

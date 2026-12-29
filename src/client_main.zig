@@ -21,7 +21,12 @@ pub fn main(init: std.process.Init) !void {
     var reader = conn.reader(ioImpl, &readBuf);
     var writer = conn.writer(ioImpl, &writeBuf);
 
+    const syncPrefix: u8 = try reader.interface.takeByte();
+    if (syncPrefix != PacketTypes.SyncPrefix) return error.BadProtocol;
     const sync: PacketTypes.Sync = try reader.interface.takeStruct(PacketTypes.Sync, .little);
+
+    const start: u8 = try reader.interface.takeByte();
+    _ = start;
 
     while (true) {
         var action = try StderrDebugGameIo.getUserInput(ioImpl, sync.width);
