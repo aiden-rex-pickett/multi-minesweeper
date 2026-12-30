@@ -7,8 +7,6 @@ const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");
 
-/// TODO: Instead of using std.debug.print move to holding a file descriptor and printing/reading from
-/// that instead, should make it easier to adapt to a networked version send to the network
 const Self = @This();
 
 pub fn renderBoard(board: *const GameBoard, flagBitset: *const FlagBitset) anyerror!void {
