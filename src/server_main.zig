@@ -73,7 +73,7 @@ pub fn main(init: std.process.Init) !void {
     defer gameBoard.deinit();
 
     // Create action queue with stack-allocated buffer
-    var queueBuf: [1024]PacketType.Client = undefined;
+    var queueBuf: [GameBoard.MAX_TEAMS]ActionQueue.Action = undefined;
     var actionQueue = ActionQueue{ .queue = &queueBuf };
 
     const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
@@ -86,7 +86,8 @@ pub fn main(init: std.process.Init) !void {
 
     print("WAITING FOR AT LEAST {} PLAYERS\n", .{MIN_TEAMS});
 
-    var started = std.atomic.Value(bool).init(false);
+    var started = std.atomic.Value(bool).init(false); // If the game has started or not
+    var waiting = false; // If the countdown for the game has started or not
     while (true) {
         const conn = try server.accept(ioImpl);
         var writer = conn.writer(ioImpl, &serverWriteBuf);
@@ -101,6 +102,7 @@ pub fn main(init: std.process.Init) !void {
 
         _ = writeSync: {
             print("WRITING SYNC\n", .{});
+
             writer.interface.writeByte(@backingInt(PacketType.Prefix.Sync)) catch |err| break :writeSync err;
             writer.interface.writeStruct(PacketType.Sync{
                 .width = OPTIONS.width,
@@ -108,23 +110,29 @@ pub fn main(init: std.process.Init) !void {
                 .numMines = OPTIONS.numMines,
                 .teamId = teamId,
             }, .little) catch |err| break :writeSync err;
+
             if (started.load(.acquire)) {
                 writer.interface.writeByte(@backingInt(PacketType.Prefix.GameStarted)) catch |err| break :writeSync err;
             }
+
             writer.interface.flush() catch |err| break :writeSync err;
         } catch {
             conn.close(ioImpl);
             continue;
         };
 
-        if (connMap.connectionCount(ioImpl) >= MIN_TEAMS and !started.load(.acquire)) {
+        if (connMap.connectionCount(ioImpl) >= MIN_TEAMS and !waiting) {
+            waiting = true;
             print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{WAIT_AFTER_READY});
-            // TODO: Possibly double spawing? Investigate with debugger
+            print("QUEUE LEN: {}", .{actionQueue.count});
             const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &connMap, &started, ioImpl });
             gameThread.setName(ioImpl, "Game") catch {};
             gameThread.detach();
         }
 
+        if (!started.load(.acquire)) {
+            actionQueue.forcePushNoSignal(ioImpl, .{ .flag = false, .idx = 0, .teamId = teamId, .actionType = .join });
+        }
         const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, &connMap, teamId });
         worker.setName(ioImpl, "Worker") catch {};
         worker.detach();
@@ -168,8 +176,10 @@ const GameContext = struct {
 fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anyerror!void {
     comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
 
+    var activeTeamsBitset: std.bit_set.Static(GameBoard.MAX_TEAMS) = .empty;
+
     try actionQueue.open(io);
-    var actionBuf: [256]PacketType.Client = undefined;
+    var actionBuf: [256]ActionQueue.Action = undefined;
 
     gameLoop: while (true) {
         const numDrained = actionQueue.drainBlocking(io, &actionBuf) catch {
@@ -178,42 +188,57 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
             continue;
         };
         for (actionBuf[0..numDrained]) |clientAction| {
-            print("{any}\n", .{clientAction});
-            if (clientAction.flag) {
-                gameContext.toggleFlag(clientAction.teamId, clientAction.idx) catch |err| switch (err) {
-                    error.InvalidTeamNumber => {
-                        print("Invalid team number\n", .{});
-                    },
-                    error.InvalidCell => {
-                        print("Invalid cell, idk how you clicked that parser wrong probably\n", .{});
-                    },
-                };
-            } else if (gameContext.revealCell(clientAction.teamId, clientAction.idx)) |result| {
-                switch (result) {
-                    .Exploded => {
-                        print("OH NO. CELL AT {}, {} WAS A MINE!\n", .{ clientAction.idx / gameContext.board.width, clientAction.idx % gameContext.board.width });
-                        break :gameLoop;
-                    },
-                    .Win => {
-                        print("YOU WIN!!!\n", .{});
-                        break :gameLoop;
-                    },
-                    .Safe => {
-                        print("Okay...\n", .{});
-                    },
-                    .Nop => {
-                        print("That did nothing...\n", .{});
-                    },
-                    .Invalid => {
-                        print("Click a valid cell please\n", .{});
-                    },
-                }
-            } else |err| {
-                print("MEMORY RAN OUT WHILE REVEALING CELLS, LIKELY DURING FLOOD FILL!!! {}", .{err});
-                unreachable;
+            switch (clientAction.actionType) {
+                .join => {
+                    print("ADDING {} TEAM TO ACTIVE\n", .{clientAction.teamId});
+                    activeTeamsBitset.set(clientAction.teamId);
+                    continue;
+                },
+                .leave => {
+                    print("REMOVING {} TEAM FROM ACTIVE\n", .{clientAction.teamId});
+                    activeTeamsBitset.unset(clientAction.teamId);
+                    continue;
+                },
+                .click => {
+                    if (!activeTeamsBitset.isSet(clientAction.teamId)) {
+                        print("TEAM {} NOT ACTIVE\n", .{clientAction.teamId});
+                        continue;
+                    }
+                    if (clientAction.flag) gameContext.toggleFlag(clientAction.teamId, clientAction.idx) catch |err| switch (err) {
+                        error.InvalidTeamNumber => {
+                            print("Invalid team number\n", .{});
+                        },
+                        error.InvalidCell => {
+                            print("Invalid cell, idk how you clicked that parser wrong probably\n", .{});
+                        },
+                    } else if (gameContext.revealCell(clientAction.teamId, clientAction.idx)) |result| {
+                        switch (result) {
+                            .Exploded => {
+                                print("OH NO. CELL AT {}, {} WAS A MINE!\n", .{ clientAction.idx / gameContext.board.width, clientAction.idx % gameContext.board.width });
+                                break :gameLoop;
+                            },
+                            .Win => {
+                                print("YOU WIN!!!\n", .{});
+                                break :gameLoop;
+                            },
+                            .Safe => {
+                                print("Okay...\n", .{});
+                            },
+                            .Nop => {
+                                print("That did nothing...\n", .{});
+                            },
+                            .Invalid => {
+                                print("Click a valid cell please\n", .{});
+                            },
+                        }
+                    } else |err| {
+                        print("MEMORY RAN OUT WHILE REVEALING CELLS, LIKELY DURING FLOOD FILL!!! {}", .{err});
+                        unreachable;
+                    }
+                    print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
+                    try StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
+                },
             }
-            print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
-            try StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
         }
     }
 }

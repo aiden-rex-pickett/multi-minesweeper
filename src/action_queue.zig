@@ -4,7 +4,7 @@ const Io = std.Io;
 const testing = std.testing;
 
 const GameBoard = @import("game_board.zig");
-const Action = @import("packet_types.zig").Client;
+pub const Action = buildActionType(@import("packet_types.zig").Client);
 
 const Self = @This();
 
@@ -33,6 +33,18 @@ pub fn push(self: *Self, io: Io, action: Action) error{ Canceled, QueueFull, Que
     self.count += 1;
 
     self.notEmpty.signal(io);
+}
+
+/// Pushes a single action to the queue, regardless of if the queue is closed or not and does not signal.
+/// Uses uncancellable lock on the mutex, and asserts the queue will not be full
+pub fn forcePushNoSignal(self: *Self, io: Io, action: Action) void {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
+
+    if (self.count == self.queue.len) unreachable;
+    self.queue[self.tail] = action;
+    self.tail = if (self.tail < self.queue.len - 1) self.tail + 1 else 0;
+    self.count += 1;
 }
 
 /// Pops a single action from the queue, blocking until this is possible
@@ -92,6 +104,50 @@ pub fn close(self: *Self, io: Io) error{Canceled}!void {
 
     self.closed = true;
     self.notEmpty.broadcast(io);
+}
+
+/// Builds the Action type from a given packed struct type, the PacketTypes.Client type in most cases
+fn buildActionType(comptime T: type) type {
+    if (!@inComptime()) @compileError("buildActionType can only be called at comptime");
+
+    const PAD_NAME = "pad";
+
+    if (!@hasField(T, PAD_NAME)) @compileError("Type " ++ @typeName(T) ++ " is missing required `" ++ PAD_NAME ++ "` field.");
+
+    const padSize = @bitSizeOf(@FieldType(T, PAD_NAME));
+    if (padSize <= 1) @compileError("Field `" ++ PAD_NAME ++ "` in " ++ @typeName(T) ++ " must be > 1 bit.");
+
+    const ACTION_ENUM = enum(@Int(.unsigned, padSize)) {
+        click = 0,
+        join = 1,
+        leave = 2,
+    };
+
+    const info = @typeInfo(T).@"struct";
+    const len = info.field_names.len;
+
+    var fieldNames: [len][]const u8 = info.field_names[0..len].*;
+    var fieldTypes: [len]type = info.field_types[0..len].*;
+    var fieldAttrs: [len]std.lang.Type.Struct.FieldAttributes = info.field_attrs[0..len].*;
+
+    for (0..len) |i| {
+        if (std.mem.eql(u8, fieldNames[i], PAD_NAME)) {
+            fieldNames[i] = "actionType";
+            fieldTypes[i] = ACTION_ENUM;
+            fieldAttrs[i].default_value_ptr = null;
+            break;
+        }
+    }
+
+    const BuiltAction = @Struct(
+        .@"packed",
+        @Int(.unsigned, @bitSizeOf(T)),
+        &fieldNames,
+        &fieldTypes,
+        &fieldAttrs,
+    );
+
+    return BuiltAction;
 }
 
 // -------------------- TESTS -------------------- //

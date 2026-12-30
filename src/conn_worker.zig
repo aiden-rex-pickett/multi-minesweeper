@@ -11,18 +11,27 @@ pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQ
     var readBuf: [1024]u8 = undefined;
     var reader = conn.reader(io, &readBuf);
 
-    const valid = connMap.checkValid(teamId, io); // TODO: Change? This should maybe be checked on other end of queue
     while (reader.interface.takeStruct(PacketType.Client, .little)) |action| {
         std.debug.print("ACTION: {any}\n", .{action});
-        if (action.teamId != teamId or action.pad != 0 or !valid) continue;
+        if (action.teamId != teamId or action.pad != 0) continue;
 
-        actionQueue.push(io, action) catch |err| switch (err) {
+        // Pad set to 0 -> .click actionType as Action
+        actionQueue.push(io, @as(ActionQueue.Action, @bitCast(action))) catch |err| switch (err) {
             error.QueueClosed => std.debug.print("CLOSED\n", .{}),
             error.QueueFull => std.debug.print("FULL\n", .{}),
             else => {},
         };
     } else |_| {
         connMap.removeConnection(teamId, io);
+        pushUntilSucceed(io, .{ .flag = false, .idx = 0, .teamId = teamId, .actionType = .leave }, actionQueue);
         return error.Disconnected;
+    }
+}
+
+/// Busy loop that keeps pushing until success, ONLY USE ON DISCONNECT
+fn pushUntilSucceed(io: std.Io, action: ActionQueue.Action, actionQueue: *ActionQueue) void {
+    while (true) {
+        actionQueue.push(io, action) catch continue;
+        break;
     }
 }
