@@ -27,16 +27,15 @@ pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQ
             error.QueueFull => std.debug.print("FULL\n", .{}),
             else => {},
         };
-    } else |err| switch (err) {
-        error.EndOfStream => {
-            serverCtx.mutex.lockUncancelable(io);
-            defer serverCtx.mutex.unlock(io);
+    } else |_| {
+        serverCtx.mutex.lockUncancelable(io);
+        defer serverCtx.mutex.unlock(io);
 
+        if (serverCtx.connectionMap[teamId] != null) {
             serverCtx.connectionMap[teamId] = null;
             serverCtx.size -= 1;
+        }
 
-            return error.Disconnected;
-        },
-        else => return err,
+        return error.Disconnected;
     }
 }

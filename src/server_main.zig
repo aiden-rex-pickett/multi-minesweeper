@@ -109,13 +109,14 @@ pub fn main(init: std.process.Init) !void {
                 break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Full = {} } };
             });
 
-            if (started.load(.acquire)) {
-                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Started = nextTeamId } };
-            }
-
             serverCtx.connectionMap[nextTeamId] = conn;
             serverCtx.size += 1;
-            break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Good = nextTeamId } };
+
+            if (started.load(.acquire)) {
+                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Started = nextTeamId } };
+            } else {
+                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Good = nextTeamId } };
+            }
         };
 
         print("RESULT: {any}\n", .{connectionResult});
@@ -147,6 +148,7 @@ pub fn main(init: std.process.Init) !void {
         print("CONNECTED PLAYERS: {}\n", .{connectionResult.numConnections});
         if (connectionResult.numConnections >= MIN_TEAMS and !started.load(.acquire)) {
             print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{WAIT_AFTER_READY});
+            // TODO: Possibly double spawing? Investigate with debugger
             const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &serverCtx, &started, ioImpl });
             gameThread.setName(ioImpl, "Game") catch {};
             gameThread.detach();
