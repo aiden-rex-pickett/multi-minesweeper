@@ -162,16 +162,16 @@ test "action_queue basic queue behavior" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 0);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 1);
@@ -194,9 +194,9 @@ test "action_queue full queue" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try testing.expectError(error.QueueFull, q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 }));
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try testing.expectError(error.QueueFull, q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click }));
 }
 
 fn sleepAndAdd(q: *Self, io: Io, action: Action, secs: i64) void {
@@ -213,7 +213,7 @@ test "action_queue wait on empty queue works" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 1000 }, 1 });
+    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 1000, .actionType = .click }, 1 });
     const result = try q.popBlocking(testing.io);
     try testing.expectEqual(result.teamId, 1000);
     t.join();
@@ -228,10 +228,10 @@ test "action_queue multiple pop calls on full then empty works" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 1 });
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 2 });
-    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 3 }, 1 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 1, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 2, .actionType = .click });
+    const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 3, .actionType = .click }, 1 });
     const result = try q.popBlocking(testing.io);
     try testing.expectEqual(result.teamId, 0);
     try testing.expectEqual(q.count, 2);
@@ -242,7 +242,7 @@ test "action_queue multiple pop calls on full then empty works" {
 fn addActionEveryNMs(q: *Self, io: Io, miliSecs: i64) void {
     for (0..10) |i| {
         std.Io.sleep(io, .fromMilliseconds(miliSecs), .awake) catch return;
-        q.push(io, .{ .idx = 0, .flag = false, .teamId = @as(u10, @intCast(i)) }) catch return;
+        q.push(io, .{ .idx = 0, .flag = false, .teamId = @as(u10, @intCast(i)), .actionType = .click }) catch return;
     }
 }
 
@@ -275,7 +275,7 @@ test "action_queue ring buffer wraps head and tail cleanly" {
     var next_teamId: u10 = 0;
     for (0..10) |_| {
         for (0..2) |_| {
-            try q.push(testing.io, .{ .idx = 0 + 0, .flag = false, .teamId = next_teamId });
+            try q.push(testing.io, .{ .idx = 0 + 0, .flag = false, .teamId = next_teamId, .actionType = .click });
             next_teamId += 1;
         }
         const a = try q.popBlocking(testing.io);
@@ -289,7 +289,7 @@ test "action_queue ring buffer wraps head and tail cleanly" {
 fn sleepThenAdd25(q: *Self, io: Io, secs: i64) void {
     std.Io.sleep(io, .fromSeconds(secs), .awake) catch return;
     for (0..25) |i| {
-        q.push(io, .{ .idx = 0, .flag = true, .teamId = @as(u10, @intCast(i)) }) catch return;
+        q.push(io, .{ .idx = 0, .flag = true, .teamId = @as(u10, @intCast(i)), .actionType = .click }) catch return;
     }
 }
 
@@ -338,7 +338,7 @@ test "action_queue close queue waiters exit" {
 
 fn sleepThenExpectQueueClosedError(q: *Self, io: Io, secs: i64, result: *bool) void {
     std.Io.sleep(io, .fromSeconds(secs), .awake) catch return;
-    result.* = q.push(io, .{ .idx = 0, .flag = false, .teamId = 0 }) == error.QueueClosed;
+    result.* = q.push(io, .{ .idx = 0, .flag = false, .teamId = 0, .actionType = .click }) == error.QueueClosed;
 }
 
 test "action_queue multiple push after close get queue closed error" {
@@ -376,16 +376,16 @@ test "action_queue pop blocking first drains on closed queue then closes" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     try q.close(testing.io);
 
@@ -442,7 +442,7 @@ test "action_queue fresh queue gives queue closed" {
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
 
-    try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1 }));
+    try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click }));
     try testing.expectError(error.QueueClosed, q.popBlocking(testing.io));
     var outBuf: [0]Action = undefined;
     try testing.expectError(error.QueueClosed, q.drainBlocking(testing.io, &outBuf));
@@ -456,11 +456,11 @@ test "action_queue push gives error then normal behavior" {
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
 
-    try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1 }));
+    try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click }));
 
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1 });
+    try q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click });
     try testing.expectEqual((try q.popBlocking(testing.io)).teamId, 1);
 }
 
@@ -474,7 +474,7 @@ test "action_queue open then close same as never opened" {
     try q.open(testing.io);
     try q.close(testing.io);
 
-    try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1 }));
+    try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click }));
     try testing.expectError(error.QueueClosed, q.popBlocking(testing.io));
     var outBuf: [0]Action = undefined;
     try testing.expectError(error.QueueClosed, q.drainBlocking(testing.io, &outBuf));
@@ -493,26 +493,26 @@ test "action_queue drain same as many pop blocking" {
     defer interface.free(q2.queue);
     try q2.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
-    try q2.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q2.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 0);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 1);
@@ -541,18 +541,18 @@ test "action_queue small drain buffer works" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 10 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 11 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 10 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 11 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     var out: [4]Action = undefined;
     var numOut = try q.drainBlocking(testing.io, &out);
@@ -580,10 +580,10 @@ test "action_queue drain returns closed queue on closed" {
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
     try q.open(testing.io);
-    try q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1 });
+    try q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click });
     var drainBuf: [1]Action = undefined;
     _ = try q.drainBlocking(testing.io, &drainBuf);
-    try testing.expectEqual(drainBuf[0], Action{ .flag = true, .idx = 0, .teamId = 1 });
+    try testing.expectEqual(drainBuf[0], Action{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click });
     try q.close(testing.io);
 
     try testing.expectError(error.QueueClosed, q.drainBlocking(testing.io, &drainBuf));
@@ -598,11 +598,11 @@ test "action_queue drain works on wrap" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 0);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 1);
@@ -610,21 +610,21 @@ test "action_queue drain works on wrap" {
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 3);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 4);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     var drainBuf: [10]Action = undefined;
     _ = try q.drainBlocking(testing.io, &drainBuf);
     for (drainBuf, 0..) |out, i| {
-        try testing.expectEqual(out, Action{ .idx = @intCast(i), .flag = true, .teamId = 0 });
+        try testing.expectEqual(out, Action{ .idx = @intCast(i), .flag = true, .teamId = 0, .actionType = .click });
     }
 }
 
@@ -637,12 +637,12 @@ test "action_queue small out buf works on wrap" {
     defer interface.free(q.queue);
     try q.open(testing.io);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 0);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 1);
@@ -651,18 +651,18 @@ test "action_queue small out buf works on wrap" {
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 4);
     try testing.expectEqual((try q.popBlocking(testing.io)).idx, 5);
 
-    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 10 + 0, .flag = true, .teamId = 0 });
-    try q.push(testing.io, .{ .idx = 11 + 0, .flag = true, .teamId = 0 });
+    try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 2 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 3 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 4 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 5 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 6 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 7 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 8 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 9 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 10 + 0, .flag = true, .teamId = 0, .actionType = .click });
+    try q.push(testing.io, .{ .idx = 11 + 0, .flag = true, .teamId = 0, .actionType = .click });
 
     var out: [4]Action = undefined;
     var numOut = try q.drainBlocking(testing.io, &out);
