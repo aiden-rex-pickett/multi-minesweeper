@@ -13,48 +13,68 @@ connectionMap: [GameBoard.MAX_TEAMS]?Stream = @splat(null),
 size: TEAM_WIDTH = 0,
 mutex: std.Io.Mutex = .init,
 
-/// Adds a connection to the map, overwriting the existing one if there
-pub fn addConnection(self: *Self, teamId: TEAM_WIDTH, conn: Stream, io: std.Io) void {
+/// Adds a connection to the map, returning null if there is no room and the teamId of the new connection if there is room
+pub fn addConnection(self: *Self, conn: Stream, io: std.Io) ?TEAM_WIDTH {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
-    self.connectionMap[teamId] = conn;
-    self.size += 1;
+    return for (1..GameBoard.MAX_TEAMS) |teamId| {
+        if (self.connectionMap[teamId] == null) {
+            self.connectionMap[teamId] = conn;
+            self.size += 1;
+            break @intCast(teamId);
+        }
+    } else null;
 }
 
-/// Removes a connection from the map, and does nothing if the mapping is not present
-pub fn removeConnection(self: *Self, teamId: TEAM_WIDTH, io: std.Io) !void {
+/// Removes a connection from the map closing the socket, and does nothing if the mapping is not present
+pub fn removeConnection(self: *Self, teamId: TEAM_WIDTH, io: std.Io) void {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
     if (self.connectionMap[teamId] != null) {
+        self.connectionMap[teamId].?.close(io);
         self.connectionMap[teamId] = null;
         self.size -= 1;
     }
 }
 
+/// Broadcasts a single byte to all active connections serially
+pub fn broadcastByte(self: *Self, data: u8, io: std.Io) void {
+    var writeBuff: [1024]u8 = undefined;
+
+    const snapshot = copy: {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+
+        break :copy self.connectionMap;
+    };
+
+    for (snapshot) |maybeConn| {
+        const conn = maybeConn orelse continue;
+
+        var writer = conn.writer(io, &writeBuff);
+        writer.interface.writeByte(data) catch {
+            conn.shutdown(io, .both) catch {};
+            continue;
+        };
+        writer.interface.flush() catch {
+            conn.shutdown(io, .both) catch {};
+            continue;
+        };
+    }
+}
+
 /// Checks if a provided teamId is valid
 pub fn checkValid(self: *Self, teamId: TEAM_WIDTH, io: std.Io) bool {
-    try self.mutex.lock(io);
+    self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
     return self.connectionMap[teamId] != null;
 }
 
-/// Gets the next open team id in the connection map, returning null if none exists (Maximum number of connections)
-pub fn getNextTeamId(self: *Self, io: std.Io) TEAM_WIDTH {
-    self.mutex.lockUncancelable(io);
-    defer self.mutex.unlock(io);
-
-    return for (1..GameBoard.MAX_TEAMS) |teamId| {
-        if (self.connectionMap[teamId] == null) break teamId;
-    } else {
-        null;
-    };
-}
-
 /// Gets the number of connections in the map
-pub fn getConnectionCount(self: *Self, io: std.Io) TEAM_WIDTH {
+pub fn connectionCount(self: *Self, io: std.Io) TEAM_WIDTH {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 

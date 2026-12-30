@@ -7,6 +7,7 @@ const print = std.debug.print;
 const config = @import("config");
 
 const ActionQueue = @import("action_queue.zig");
+const ConnectionMap = @import("connection_map.zig");
 const ConnWorker = @import("conn_worker.zig");
 const FlagBitset = @import("flag_bitset.zig");
 const GameBoard = @import("game_board.zig");
@@ -81,102 +82,60 @@ pub fn main(init: std.process.Init) !void {
     var serverWriteBuf: [32]u8 = undefined;
     defer server.deinit(ioImpl);
 
-    var connectionMap: [GameBoard.MAX_TEAMS]?std.Io.net.Stream = @splat(null);
-
-    var serverCtx = ServerContext{
-        .connectionMap = &connectionMap,
-        .size = @as(GameBoard.TEAM_WIDTH, 0),
-        .mutex = std.Io.Mutex.init,
-    };
+    var connMap = ConnectionMap{};
 
     print("WAITING FOR AT LEAST {} PLAYERS\n", .{MIN_TEAMS});
 
     var started = std.atomic.Value(bool).init(false);
     while (true) {
         const conn = try server.accept(ioImpl);
+        var writer = conn.writer(ioImpl, &serverWriteBuf);
 
-        const connectionResult: struct { numConnections: u32, result: union(enum) {
-            Good: GameBoard.TEAM_WIDTH,
-            Started: GameBoard.TEAM_WIDTH,
-            Full,
-        } } = tryConnect: {
-            serverCtx.mutex.lockUncancelable(ioImpl);
-            defer serverCtx.mutex.unlock(ioImpl);
-
-            const nextTeamId: GameBoard.TEAM_WIDTH = @intCast(for (1..GameBoard.MAX_TEAMS) |teamId| {
-                if (serverCtx.connectionMap[teamId] == null) break teamId;
-            } else {
-                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Full = {} } };
-            });
-
-            serverCtx.connectionMap[nextTeamId] = conn;
-            serverCtx.size += 1;
-
-            if (started.load(.acquire)) {
-                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Started = nextTeamId } };
-            } else {
-                break :tryConnect .{ .numConnections = serverCtx.size, .result = .{ .Good = nextTeamId } };
-            }
+        const teamId = connMap.addConnection(conn, ioImpl) orelse {
+            print("FULL\n", .{});
+            writer.interface.writeByte(@backingInt(PacketType.Prefix.GameFull)) catch {};
+            writer.interface.flush() catch {};
+            conn.close(ioImpl);
+            continue;
         };
 
-        print("RESULT: {any}\n", .{connectionResult});
-        var writer = conn.writer(ioImpl, &serverWriteBuf);
-        const nextTeamId = writeSync: {
-            switch (connectionResult.result) {
-                .Started, .Good => |nextTeamId| {
-                    print("SENDING SYNC\n", .{});
-                    writer.interface.writeByte(@backingInt(PacketType.Prefix.Sync)) catch |err| break :writeSync err;
-                    writer.interface.writeStruct(PacketType.Sync{ .width = OPTIONS.width, .height = OPTIONS.height, .numMines = OPTIONS.numMines, .teamId = nextTeamId }, .little) catch |err| break :writeSync err;
-                    if (connectionResult.result == .Started) {
-                        writer.interface.writeByte(@backingInt(PacketType.Prefix.GameStarted)) catch |err| break :writeSync err;
-                    }
-                    writer.interface.flush() catch |err| break :writeSync err;
-                    break :writeSync nextTeamId;
-                },
-                .Full => {
-                    print("FULL\n", .{});
-                    writer.interface.writeByte(@backingInt(PacketType.Prefix.GameFull)) catch |err| break :writeSync err;
-                    writer.interface.flush() catch |err| break :writeSync err;
-                    continue;
-                },
+        _ = writeSync: {
+            print("WRITING SYNC\n", .{});
+            writer.interface.writeByte(@backingInt(PacketType.Prefix.Sync)) catch |err| break :writeSync err;
+            writer.interface.writeStruct(PacketType.Sync{
+                .width = OPTIONS.width,
+                .height = OPTIONS.height,
+                .numMines = OPTIONS.numMines,
+                .teamId = teamId,
+            }, .little) catch |err| break :writeSync err;
+            if (started.load(.acquire)) {
+                writer.interface.writeByte(@backingInt(PacketType.Prefix.GameStarted)) catch |err| break :writeSync err;
             }
+            writer.interface.flush() catch |err| break :writeSync err;
         } catch {
             conn.close(ioImpl);
             continue;
         };
 
-        print("CONNECTED PLAYERS: {}\n", .{connectionResult.numConnections});
-        if (connectionResult.numConnections >= MIN_TEAMS and !started.load(.acquire)) {
+        if (connMap.connectionCount(ioImpl) >= MIN_TEAMS and !started.load(.acquire)) {
             print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{WAIT_AFTER_READY});
             // TODO: Possibly double spawing? Investigate with debugger
-            const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &serverCtx, &started, ioImpl });
+            const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &connMap, &started, ioImpl });
             gameThread.setName(ioImpl, "Game") catch {};
             gameThread.detach();
         }
 
-        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, &serverCtx, nextTeamId });
+        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, &connMap, teamId });
         worker.setName(ioImpl, "Worker") catch {};
         worker.detach();
     }
 }
 
-/// Server context struct to hold thread-safe info about active connections
-pub const ServerContext = struct {
-    connectionMap: *[GameBoard.MAX_TEAMS]?std.Io.net.Stream,
-    size: GameBoard.TEAM_WIDTH,
-    mutex: std.Io.Mutex = .init,
-};
-
 /// Starts the game, waiting for WAIT_AFTER_READY seconds then sending start packets to all active connections, then runs game
-fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, serverCtx: *ServerContext, started: *std.atomic.Value(bool), io: std.Io) anyerror!void {
+fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, connMap: *ConnectionMap, started: *std.atomic.Value(bool), io: std.Io) anyerror!void {
     std.Io.sleep(io, .fromSeconds(WAIT_AFTER_READY), .awake) catch {};
     started.store(true, .release);
-    const numConnections = blk: {
-        serverCtx.mutex.lockUncancelable(io);
-        defer serverCtx.mutex.unlock(io);
-
-        break :blk serverCtx.size;
-    };
+    const numConnections = connMap.connectionCount(io);
 
     var flagArena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     var flagBitset = try FlagBitset.init(flagArena.allocator(), gameBoard.width * gameBoard.height, numConnections);
@@ -184,24 +143,7 @@ fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, serverCtx: *Serve
 
     try actionQueue.open(io);
 
-    sendStart: {
-        serverCtx.mutex.lockUncancelable(io);
-        defer serverCtx.mutex.unlock(io);
-
-        var writeBuf: [32]u8 = undefined;
-
-        var connectionsLeft = numConnections;
-        for (serverCtx.connectionMap) |connOptional| {
-            const conn = connOptional orelse continue;
-
-            var writer = conn.writer(io, &writeBuf);
-            try writer.interface.writeByte(@backingInt(PacketType.Prefix.GameStart));
-            try writer.interface.flush();
-
-            connectionsLeft -= 1;
-            if (connectionsLeft == 0) break :sendStart;
-        }
-    }
+    connMap.broadcastByte(@backingInt(PacketType.Prefix.GameStart), io);
 
     print("STARTING GAME\n", .{});
     try runGame(.{ .board = gameBoard, .flags = &flagBitset }, actionQueue, io);

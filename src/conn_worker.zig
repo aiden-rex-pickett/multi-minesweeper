@@ -5,19 +5,13 @@ const std = @import("std");
 const ActionQueue = @import("action_queue.zig");
 const PacketType = @import("packet_types.zig");
 const TEAM_WIDTH = @import("game_board.zig").TEAM_WIDTH;
-const ServerContext = @import("server_main.zig").ServerContext;
+const ConnectionMap = @import("connection_map.zig");
 
-pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQueue, serverCtx: *ServerContext, teamId: TEAM_WIDTH) !void {
+pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQueue, connMap: *ConnectionMap, teamId: TEAM_WIDTH) !void {
     var readBuf: [1024]u8 = undefined;
     var reader = conn.reader(io, &readBuf);
 
-    const valid = checkValid: {
-        try serverCtx.mutex.lock(io);
-        defer serverCtx.mutex.unlock(io);
-
-        break :checkValid serverCtx.connectionMap[teamId] != null;
-    };
-
+    const valid = connMap.checkValid(teamId, io); // TODO: Change? This should maybe be checked on other end of queue
     while (reader.interface.takeStruct(PacketType.Client, .little)) |action| {
         std.debug.print("ACTION: {any}\n", .{action});
         if (action.teamId != teamId or action.pad != 0 or !valid) continue;
@@ -28,14 +22,7 @@ pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQ
             else => {},
         };
     } else |_| {
-        serverCtx.mutex.lockUncancelable(io);
-        defer serverCtx.mutex.unlock(io);
-
-        if (serverCtx.connectionMap[teamId] != null) {
-            serverCtx.connectionMap[teamId] = null;
-            serverCtx.size -= 1;
-        }
-
+        connMap.removeConnection(teamId, io);
         return error.Disconnected;
     }
 }
