@@ -15,8 +15,8 @@ const BEGINNER_BOARD_OPTS = buildBoardOptions("Beginner Defaults", 9, 9, 10);
 const INTERMEDIATE_BOARD_OPTS = buildBoardOptions("Intermediate Defaults", 16, 16, 40);
 const EXPERT_BOARD_OPTS = buildBoardOptions("Intermediate Defaults", 30, 16, 99);
 
-/// If a board file was provided during compilation. If so, BOARD_OPTIONS is invalid and board should be determined from the file
-pub const BOARD_FILE = config.boardFile != null;
+/// The board file if one provided during compilation. If so, BOARD_OPTIONS is invalid and board should be determined from the file
+pub const BOARD_FILE: ?[]const u8 = if (config.boardFile != null) @embedFile("board_file") else null;
 
 /// The options for the board, figured out at compile time.
 /// If -Dboard is provided, it represents the metadata provided by the .board file.

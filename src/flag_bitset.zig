@@ -41,7 +41,7 @@ pub fn deinit(self: *const Self) void {
 }
 
 /// Returns number of bytes needed for a bitset for the given number of cells and number of teams
-pub inline fn getBytesNeeded(cellSize: u32, numTeams: u32) u32 {
+pub fn getBytesNeeded(cellSize: u32, numTeams: u32) u32 {
     return (cellSize / 64 + if (cellSize & 63 != 0) @as(u64, 1) else @as(u64, 0)) * numTeams * 8;
 }
 

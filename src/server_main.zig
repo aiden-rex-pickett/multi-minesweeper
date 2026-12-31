@@ -32,7 +32,10 @@ pub fn main(init: std.process.Init) !void {
     const ioImpl = init.io;
     const rngImpl: std.Random.IoSource = .{ .io = ioImpl };
 
-    const boardSize = GameBoard.getBytesNeeded(GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value);
+    const boardSize = comptime if (GAME_OPTIONS.BOARD_FILE) |fileData| getSize: {
+        const metadata = GameBoard.formatMetadata(fileData);
+        break :getSize GameBoard.getBytesNeeded(metadata.width, metadata.height);
+    } else GameBoard.getBytesNeeded(GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value);
 
     // Heap allocate if size needed > page size
     const heapAllocate: bool = boardSize > std.heap.page_size_max;
@@ -44,12 +47,13 @@ pub fn main(init: std.process.Init) !void {
     const allocInterface = alloc.allocator();
 
     // Create game board from either provided .board file or given options.
-    var gameBoard = if (GAME_OPTIONS.BOARD_FILE)
+    var numMines = GAME_OPTIONS.BOARD_OPTIONS.numMines.value; // Number of mines may change if using .board file for initaliztion
+    var gameBoard = if (GAME_OPTIONS.BOARD_FILE) |fileData| makeBoard: {
         // 'board_file' is an anonymous import referencing whatever board file was passed, see build.zig for why
-        // Use provided arena because allocator created above is based on BOARD_OPTIONS which is invalid when BOARD_FILE is set
-        try GameBoard.initFromFormat(init.arena.allocator(), @embedFile("board_file"))
-    else
-        try GameBoard.init(allocInterface, GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value, GAME_OPTIONS.BOARD_OPTIONS.numMines.value, rngImpl.interface());
+        const res = try GameBoard.initFromFormat(allocInterface, fileData);
+        numMines = res.numMines;
+        break :makeBoard res.board;
+    } else try GameBoard.init(allocInterface, GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value, GAME_OPTIONS.BOARD_OPTIONS.numMines.value, rngImpl.interface());
     defer gameBoard.deinit();
 
     // Create action queue with stack-allocated buffer
@@ -87,7 +91,7 @@ pub fn main(init: std.process.Init) !void {
             writer.interface.writeStruct(PacketType.Sync{
                 .width = gameBoard.width,
                 .height = gameBoard.height,
-                .numMines = GAME_OPTIONS.BOARD_OPTIONS.numMines.value, // BUG: Find way to get numMines from board, currently if using board file this is different than BOARD_OPTIONS.numMines.value!!!
+                .numMines = numMines,
                 .teamId = teamId,
             }, .little) catch |err| break :writeSync err;
 

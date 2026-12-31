@@ -214,25 +214,25 @@ fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, idx: 
 /// ..X.
 /// ..X.
 /// X...
-pub fn initFromFormat(alloc: std.mem.Allocator, comptime fmt: []const u8) error{OutOfMemory}!Self {
+pub fn initFromFormat(alloc: std.mem.Allocator, comptime fmt: []const u8) error{OutOfMemory}!struct { numMines: u32, board: Self } {
     const blueprint = comptime getBlueprintFromFormat(fmt);
 
     const cells = try alloc.alloc(Cell, blueprint.width * blueprint.height);
     @memcpy(cells, &blueprint.cells);
 
-    return Self{
+    return .{ .numMines = blueprint.width * blueprint.height - blueprint.cellsLeft, .board = Self{
         .cells = cells,
         .width = blueprint.width,
         .height = blueprint.height,
         .cellsLeft = blueprint.cellsLeft,
         .allocator = alloc,
-    };
+    } };
 }
 
 /// Comptime function to generate a "board blueprint" from a format string. This includes the
 /// width, height, cells left, as well as cells array
 fn getBlueprintFromFormat(comptime fmt: []const u8) struct {
-    cells: [boardMetadataFromFormat(fmt).cellCount]Cell,
+    cells: [formatMetadata(fmt).cellCount]Cell,
     width: u32,
     height: u32,
     cellsLeft: u32,
@@ -240,7 +240,7 @@ fn getBlueprintFromFormat(comptime fmt: []const u8) struct {
     if (!@inComptime()) @compileError("The getBlueprintFromFormat function can only be used in comptime");
     @setEvalBranchQuota(10_000);
 
-    const boardMetadata = boardMetadataFromFormat(fmt);
+    const boardMetadata = formatMetadata(fmt);
 
     var lines = std.mem.splitScalar(u8, fmt, '\n');
     _ = lines.next(); // Once as the first line information has already been read from boardMetadataFromFormat
@@ -291,7 +291,7 @@ fn getBlueprintFromFormat(comptime fmt: []const u8) struct {
 }
 
 /// Helper to get board metadata (the first line) from a format
-pub inline fn boardMetadataFromFormat(comptime fmt: []const u8) struct {
+pub fn formatMetadata(comptime fmt: []const u8) struct {
     width: u32,
     height: u32,
     cellCount: u32,
@@ -654,7 +654,7 @@ test "game_board flood_fill_doesnt_cross_numbered_gap" {
         \\......
         \\......
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 6 * 7, 1);
@@ -690,7 +690,7 @@ test "game_board flood_fill_crosses_0_gap" {
         \\......
         \\......
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 6 * 7, 1);
@@ -714,7 +714,7 @@ test "game_board flood_fill_doesnt_cross_0_gap_when_team_flagged" {
         \\......
         \\......
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 6 * 7, 1);
@@ -755,7 +755,7 @@ test "game_board flood_fill_crosses_flagged_0_gap_when_other_team_flagged" {
         \\......
         \\......
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 6 * 7, 2);
@@ -781,7 +781,7 @@ test "game_board flood_fill_self_boxed_flags_no_win" {
         \\......
         \\......
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 6 * 7, 1);
@@ -814,7 +814,7 @@ test "game_board flood_fill_diagonal_0_gap_fills" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -839,7 +839,7 @@ test "game_board flood_fill_diagonal_0_gap_fills_doesn't_win_mines_next_to_wall"
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -865,7 +865,7 @@ test "game_board flood_fill_diagonal_number_gap_doesn't_win" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -891,7 +891,7 @@ test "game_board flood_fill_diagonal_0_flagged_doesn't_win" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -899,18 +899,18 @@ test "game_board flood_fill_diagonal_0_flagged_doesn't_win" {
 
     try bitset.toggleFlag(1, getCellIndex(4, 4, 8));
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Safe);
-    var board2: Self = try .initFromFormat(interface, format);
+    var board2: Self = (try initFromFormat(interface, format)).board;
     defer board2.deinit();
     try testing.expect(try board2.revealCell(&bitset, 1, 7, 7) == .Safe);
 
     try bitset.toggleFlag(1, getCellIndex(4, 4, 8));
     try bitset.toggleFlag(1, getCellIndex(3, 3, 8));
 
-    var board3: Self = try .initFromFormat(interface, format);
+    var board3: Self = (try initFromFormat(interface, format)).board;
     defer board3.deinit();
     try testing.expect(try board3.revealCell(&bitset, 1, 7, 7) == .Safe);
 
-    var board4: Self = try .initFromFormat(interface, format);
+    var board4: Self = (try initFromFormat(interface, format)).board;
     defer board4.deinit();
     try testing.expect(try board4.revealCell(&bitset, 1, 0, 0) == .Safe);
 }
@@ -931,7 +931,7 @@ test "game_board flood_fill_one_gap_around_no_win" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -958,7 +958,7 @@ test "game_board flood_fill_one_gap_one_side_no_win" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -985,7 +985,7 @@ test "game_board flood_fill_two_gap_around_win" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -1011,7 +1011,7 @@ test "game_board flood_fill_flag_in_gap_goes_around" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 1);
@@ -1040,7 +1040,7 @@ test "game_board flood_fill_diagonal_0_flagged_wins_if_enemy_flag" {
         \\........
         \\........
     ;
-    var board: Self = try .initFromFormat(interface, format);
+    var board: Self = (try initFromFormat(interface, format)).board;
     defer board.deinit();
 
     var bitset: FlagBitset = try .init(interface, 8 * 8, 2);
@@ -1048,18 +1048,18 @@ test "game_board flood_fill_diagonal_0_flagged_wins_if_enemy_flag" {
 
     try bitset.toggleFlag(2, getCellIndex(4, 4, 8));
     try testing.expect(try board.revealCell(&bitset, 1, 0, 0) == .Win);
-    var board2: Self = try .initFromFormat(interface, format);
+    var board2: Self = (try initFromFormat(interface, format)).board;
     defer board2.deinit();
     try testing.expect(try board2.revealCell(&bitset, 1, 7, 7) == .Win);
 
     try bitset.toggleFlag(2, getCellIndex(4, 4, 8));
     try bitset.toggleFlag(2, getCellIndex(3, 3, 8));
 
-    var board3: Self = try .initFromFormat(interface, format);
+    var board3: Self = (try initFromFormat(interface, format)).board;
     defer board3.deinit();
     try testing.expect(try board3.revealCell(&bitset, 1, 7, 7) == .Win);
 
-    var board4: Self = try .initFromFormat(interface, format);
+    var board4: Self = (try initFromFormat(interface, format)).board;
     defer board4.deinit();
     try testing.expect(try board4.revealCell(&bitset, 1, 0, 0) == .Win);
 }
