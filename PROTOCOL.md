@@ -5,9 +5,12 @@ This document covers the network protocol for multi-minesweeper. All packets are
 The basic flow of the protocol is as follows:
 1. The user connects to the server
 2. The server sends a [Sync](#Sync) packet
-2. The server sends a [Start](#Sync) packet
-4. Upon receiving the [Start](#Start) packet, the client can now send any amount of valid [Start](#Client-Sent-Packet) packets, and the server may send back any amount of [Reveal](#Reveal), [Flag](#Flag), or [Terminal](#Terminal) packets of `type = false` to inform the client about updates to the board caused by any client
-5. Upon the server sending a [Terminal](#Terminal) packet with `type = true`, the game is considered over and all further packets sent by any client will be ignored. The server will not send any more update packets for this game.
+3. The server sends either a Game Started, Game Full, or Game Start Packet
+    1. If the client received the Game Full Packet, the connection is closed as there is no more room for either spectating or playing
+    2. If the client received the Game Started Packet, all sent [Client](#Client) packets are invalid until the next [Sync](#Sync) packet followed by a Game Start packet (Invalid until the next game starts, so the client is effectively spectating)
+    3. If the client received the Game Start Packet, the client can now send any number of valid [Client](#Client) packets to play the game
+4. The server will then send any number of [Reveal](#Reveal), [Flag](#Flag), and `type = false` [Terminal](#Terminal) packets back to the client, indicating updates to the state of the board.
+5. If at any point during this phase a client receives a [Terminal](#Terminal) packet of `type = false` and `teamId = clientTeamId`, the client has lost and is now in the same state as 3.2. If the client receives a [Terminal](#Terminal) packet of `type = true`, then the game has ended as all non-mine cells have been revealed, and the protocol starts again from 2.
 
 ## Server-Sent Packets
 The first byte sent down by the server will tell the client what kind of packet is coming next. There are 4 packet types:
