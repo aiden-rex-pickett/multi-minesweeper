@@ -57,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
     defer gameBoard.deinit();
 
     // Create action queue with stack-allocated buffer
-    var queueBuf: [GameBoard.MAX_TEAMS]ActionQueue.Action = undefined;
+    var queueBuf: [GAME_OPTIONS.MAX_TEAMS]ActionQueue.Action = undefined;
     var actionQueue = ActionQueue{ .queue = &queueBuf };
 
     const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
@@ -115,6 +115,7 @@ pub fn main(init: std.process.Init) !void {
         }
 
         if (!started.load(.acquire)) {
+            // Okay to use only if action queue size = MAX_TEAMS
             actionQueue.forcePushNoSignal(ioImpl, .{ .flag = false, .idx = 0, .teamId = teamId, .actionType = .join });
         }
         const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, &connMap, teamId });
@@ -160,7 +161,7 @@ const GameContext = struct {
 fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anyerror!void {
     comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
 
-    var activeTeamsBitset: std.bit_set.Static(GameBoard.MAX_TEAMS) = .empty;
+    var activeTeamsBitset: std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS) = .empty;
 
     try actionQueue.open(io);
     var actionBuf: [256]ActionQueue.Action = undefined;
@@ -240,18 +241,18 @@ fn perfTestFloodFill(alloc: std.mem.Allocator, rand: std.Random) !void {
 
 /// Contrived headless performance test for flag bitset
 fn perfTestFlagging(alloc: std.mem.Allocator, rand: std.Random) !void {
-    var flagBitset = try FlagBitset.init(alloc, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION, GameBoard.MAX_TEAMS);
+    var flagBitset = try FlagBitset.init(alloc, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION, GAME_OPTIONS.MAX_TEAMS);
     defer flagBitset.deinit();
     for (0..GameBoard.MAX_DIMENSION * 100) |_| {
-        flagBitset.toggleFlag(rand.intRangeAtMost(usize, 0, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION), rand.intRangeAtMost(usize, 1, GameBoard.MAX_TEAMS)) catch unreachable;
+        flagBitset.toggleFlag(rand.intRangeAtMost(usize, 0, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION), rand.intRangeAtMost(usize, 1, GAME_OPTIONS.MAX_TEAMS)) catch unreachable;
     }
 }
 
 /// Contrived headless performance test for flag bitset
 fn perfTestFlagged(alloc: std.mem.Allocator, rand: std.Random) !void {
-    var flagBitset = try FlagBitset.init(alloc, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION, GameBoard.MAX_TEAMS);
+    var flagBitset = try FlagBitset.init(alloc, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION, GAME_OPTIONS.MAX_TEAMS);
     defer flagBitset.deinit();
     for (0..GameBoard.MAX_DIMENSION * 100) |_| {
-        _ = flagBitset.flagged(rand.intRangeAtMost(usize, 0, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION), rand.intRangeAtMost(usize, 1, GameBoard.MAX_TEAMS)) catch unreachable;
+        _ = flagBitset.flagged(rand.intRangeAtMost(usize, 0, GameBoard.MAX_DIMENSION * GameBoard.MAX_DIMENSION), rand.intRangeAtMost(usize, 1, GAME_OPTIONS.MAX_TEAMS)) catch unreachable;
     }
 }

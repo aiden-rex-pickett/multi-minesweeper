@@ -41,7 +41,11 @@ pub const BOARD_OPTIONS =
             DEFAULT_BOARD_OPTS.numMines,
     });
 
+/// Maximum number of connections
+pub const MAX_TEAMS: GameBoard.TEAM_WIDTH = ~@as(GameBoard.TEAM_WIDTH, 0);
+/// Minimum number of teams to start the game
 pub const MIN_TEAMS = 2;
+/// Time in seconds to wait after MIN_TEAMS amount of players have connected to start the game
 pub const WAIT_AFTER_READY = 3;
 
 /// This function builds a set of board options, with a source field in each for error tracability

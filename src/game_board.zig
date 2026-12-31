@@ -9,7 +9,6 @@ const FlagBitset = @import("flag_bitset.zig");
 const Self = @This();
 
 pub const MAX_DIMENSION: u32 = 10_000;
-pub const MAX_TEAMS: TEAM_WIDTH = ~@as(TEAM_WIDTH, 0);
 
 pub const TEAM_WIDTH = u10;
 

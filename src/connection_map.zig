@@ -4,12 +4,12 @@ const std = @import("std");
 const Stream = std.Io.net.Stream;
 
 const GameBoard = @import("game_board.zig");
+const GAME_OPTIONS = @import("game_options.zig");
 const TEAM_WIDTH = GameBoard.TEAM_WIDTH;
-const MAX_TEAMS = GameBoard.MAX_TEAMS;
 
 const Self = @This();
 
-connectionMap: [GameBoard.MAX_TEAMS]?Stream = @splat(null),
+connectionMap: [GAME_OPTIONS.MAX_TEAMS]?Stream = @splat(null),
 size: TEAM_WIDTH = 0,
 mutex: std.Io.Mutex = .init,
 
@@ -18,7 +18,7 @@ pub fn addConnection(self: *Self, conn: Stream, io: std.Io) ?TEAM_WIDTH {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
-    return for (1..GameBoard.MAX_TEAMS) |teamId| {
+    return for (0..self.connectionMap.len) |teamId| {
         if (self.connectionMap[teamId] == null) {
             self.connectionMap[teamId] = conn;
             self.size += 1;

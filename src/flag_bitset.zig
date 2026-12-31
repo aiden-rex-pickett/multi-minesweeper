@@ -6,10 +6,11 @@ const print = std.debug.print;
 const testing = std.testing;
 
 const GameBoard = @import("game_board.zig");
+const GAME_OPTIONS = @import("game_options.zig");
 
 const Self = @This();
 
-pub const MAX_TEAMS: u10 = ~@as(u10, 0);
+pub const MAX_TEAMS = GAME_OPTIONS.MAX_TEAMS;
 
 bitsets: []u64,
 teamSetWidth: u64,
