@@ -6,7 +6,6 @@ const print = std.debug.print;
 
 const ActionQueue = @import("action_queue.zig");
 const ConnectionMap = @import("connection_map.zig");
-const ConnWorker = @import("conn_worker.zig");
 const FlagBitset = @import("flag_bitset.zig");
 const GAME_OPTIONS = @import("game_options.zig");
 const GameBoard = @import("game_board.zig");
@@ -43,7 +42,6 @@ pub fn main(init: std.process.Init) !void {
         numMines = res.numMines;
         break :makeBoard res.board;
     } else try GameBoard.init(allocInterface, GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value, GAME_OPTIONS.BOARD_OPTIONS.numMines.value, rngImpl.interface());
-    defer gameBoard.deinit();
 
     // Create action queue with stack-allocated buffer
     var queueBuf: [GAME_OPTIONS.MAX_TEAMS]ActionQueue.Action = undefined;
@@ -52,19 +50,15 @@ pub fn main(init: std.process.Init) !void {
     try serverLoop(&gameBoard, &actionQueue, numMines, ioImpl);
 }
 
+/// The main server loop, accepting clients and handling them
 fn serverLoop(gameBoard: *GameBoard, actionQueue: *ActionQueue, numMines: u32, io: std.Io) !void {
-    // Run the server and start the game
     const addr = net.IpAddress.parseIp4("127.0.0.1", 8080) catch unreachable;
-
     var server = try addr.listen(io, .{ .reuse_address = true });
     var serverWriteBuf: [32]u8 = undefined;
     errdefer server.deinit(io);
-
     var connMap = ConnectionMap{};
 
-    // Start the game loop thread
     var started = std.atomic.Value(bool).init(false);
-
     const gameThread = try std.Thread.spawn(.{}, gameLoop, .{ gameBoard, actionQueue, &connMap, &started, io });
     gameThread.setName(io, "Game") catch {};
     gameThread.detach();
@@ -112,7 +106,8 @@ fn serverLoop(gameBoard: *GameBoard, actionQueue: *ActionQueue, numMines: u32, i
             print("JOINING\n: {}", .{teamId});
             actionQueue.forcePushNoSignal(io, .{ .flag = false, .idx = 0, .teamId = teamId, .actionType = .join });
         }
-        const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ io, conn, actionQueue, &connMap, teamId });
+
+        const worker = try std.Thread.spawn(.{}, pushActionLoop, .{ io, conn, actionQueue, &connMap, teamId });
         worker.setName(io, "Worker") catch {};
         worker.detach();
     }
@@ -143,13 +138,14 @@ fn gameLoop(gameBoard: *GameBoard, actionQueue: *ActionQueue, connMap: *Connecti
 
         actionQueue.open(io);
         connMap.broadcastByte(@backingInt(PacketType.Prefix.GameStart), io);
+
         runGame(gameBoard, &flagBitset, connMap.activeConnectionBitset(io), actionQueue, io);
     }
 }
 
 /// Runs the game once with the connections given by currentActiveTeamsBitset as the starting set of players
 fn runGame(gameBoard: *GameBoard, flagBitset: *FlagBitset, currentActiveTeamsBitset: std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS), actionQueue: *ActionQueue, io: std.Io) void {
-    comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
+    comptime GameIo.validateGameIo(StderrDebugGameIo); // TODO: Remove in prod
 
     var actionBuf: [256]ActionQueue.Action = undefined;
     var activeTeamsBitset = std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS).empty;
@@ -215,10 +211,40 @@ fn runGame(gameBoard: *GameBoard, flagBitset: *FlagBitset, currentActiveTeamsBit
                         break :gameLoop;
                     }
                     print("CELLS REMAIN: {}\n", .{gameBoard.cellsLeft});
-                    StderrDebugGameIo.renderBoard(gameBoard, flagBitset); // DEBUG
+                    StderrDebugGameIo.renderBoard(gameBoard, flagBitset); // TODO: Remove in prod
                 },
             }
         }
+    }
+}
+
+/// The per-client loop, constanly pushing user actions to the provided actionQueue
+pub fn pushActionLoop(io: std.Io, conn: std.Io.net.Stream, actionQueue: *ActionQueue, connMap: *ConnectionMap, teamId: GameBoard.TEAM_WIDTH) !void {
+    var readBuf: [1024]u8 = undefined;
+    var reader = conn.reader(io, &readBuf);
+
+    while (reader.interface.takeStruct(PacketType.Client, .little)) |action| {
+        std.debug.print("ACTION: {any}\n", .{action});
+        if (action.teamId != teamId or action.pad != 0) continue;
+
+        // Pad set to 0 -> .click actionType as Action
+        actionQueue.push(io, @as(ActionQueue.Action, @bitCast(action))) catch |err| switch (err) {
+            error.QueueClosed => std.debug.print("CLOSED\n", .{}),
+            error.QueueFull => std.debug.print("FULL\n", .{}),
+            else => {},
+        };
+    } else |_| {
+        connMap.removeConnection(teamId, io);
+        while (true) { // Busy loop to push until queue not full, ONLY TO BE USED HERE
+            actionQueue.push(io, .{
+                .flag = false,
+                .idx = 0,
+                .teamId = teamId,
+                .actionType = .leave,
+            }) catch |err| if (err == error.QueueFull) continue;
+            break;
+        }
+        return error.Disconnected;
     }
 }
 
