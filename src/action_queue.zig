@@ -1,4 +1,4 @@
-//! This struct represents a thread-safe queue for actions on the game board, which starts closed
+//! Thisstruct represents a thread-safe queue for actions on the game board, which starts closed
 const std = @import("std");
 const Io = std.Io;
 const testing = std.testing;
@@ -160,7 +160,7 @@ test "action_queue basic queue behavior" {
 
     var q = Self{ .queue = try interface.alloc(Action, 256) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
@@ -192,7 +192,7 @@ test "action_queue full queue" {
 
     var q = Self{ .queue = try interface.alloc(Action, 2) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
@@ -211,7 +211,7 @@ test "action_queue wait on empty queue works" {
 
     var q = Self{ .queue = try interface.alloc(Action, 2) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     const t = try std.Thread.spawn(.{}, sleepAndAdd, .{ &q, testing.io, Action{ .idx = 0 + 0, .flag = true, .teamId = 1000, .actionType = .click }, 1 });
     const result = try q.popBlocking(testing.io);
@@ -226,7 +226,7 @@ test "action_queue multiple pop calls on full then empty works" {
 
     var q = Self{ .queue = try interface.alloc(Action, 5) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 1, .actionType = .click });
@@ -253,7 +253,7 @@ test "action_queue slow production consumption in right order" {
 
     var q = Self{ .queue = try interface.alloc(Action, 5) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     (try std.Thread.spawn(.{}, addActionEveryNMs, .{ &q, testing.io, 50 })).detach();
 
@@ -270,7 +270,7 @@ test "action_queue ring buffer wraps head and tail cleanly" {
 
     var q = Self{ .queue = try interface.alloc(Action, 3) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     var next_teamId: u10 = 0;
     for (0..10) |_| {
@@ -300,7 +300,7 @@ test "action_queue many threads adding amount stays correct" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     for (0..4) |_| {
         (try std.Thread.spawn(.{}, sleepThenAdd25, .{ &q, testing.io, 1 })).detach();
@@ -329,7 +329,7 @@ test "action_queue close queue waiters exit" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     (try std.Thread.spawn(.{}, sleepThenCloseQueue, .{ &q, testing.io, 1 })).detach();
 
@@ -348,7 +348,7 @@ test "action_queue multiple push after close get queue closed error" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     var results: [10]bool = @splat(false);
     var threads: [10]std.Thread = undefined;
@@ -374,7 +374,7 @@ test "action_queue pop blocking first drains on closed queue then closes" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
@@ -415,7 +415,7 @@ test "action_queue multiple pop blocking all get queue closed on closing" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     var results: [10]bool = @splat(false);
     var threads: [10]std.Thread = undefined;
@@ -458,7 +458,7 @@ test "action_queue push gives error then normal behavior" {
 
     try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click }));
 
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click });
     try testing.expectEqual((try q.popBlocking(testing.io)).teamId, 1);
@@ -471,7 +471,7 @@ test "action_queue open then close same as never opened" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
     try q.close(testing.io);
 
     try testing.expectError(error.QueueClosed, q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click }));
@@ -487,11 +487,11 @@ test "action_queue drain same as many pop blocking" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     var q2 = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q2.queue);
-    try q2.open(testing.io);
+    q2.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q2.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
@@ -539,7 +539,7 @@ test "action_queue small drain buffer works" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
@@ -579,7 +579,7 @@ test "action_queue drain returns closed queue on closed" {
 
     var q = Self{ .queue = try interface.alloc(Action, 100) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
     try q.push(testing.io, .{ .flag = true, .idx = 0, .teamId = 1, .actionType = .click });
     var drainBuf: [1]Action = undefined;
     _ = try q.drainBlocking(testing.io, &drainBuf);
@@ -596,7 +596,7 @@ test "action_queue drain works on wrap" {
 
     var q = Self{ .queue = try interface.alloc(Action, 10) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
@@ -635,7 +635,7 @@ test "action_queue small out buf works on wrap" {
 
     var q = Self{ .queue = try interface.alloc(Action, 12) };
     defer interface.free(q.queue);
-    try q.open(testing.io);
+    q.open(testing.io);
 
     try q.push(testing.io, .{ .idx = 0 + 0, .flag = true, .teamId = 0, .actionType = .click });
     try q.push(testing.io, .{ .idx = 1 + 0, .flag = true, .teamId = 0, .actionType = .click });
