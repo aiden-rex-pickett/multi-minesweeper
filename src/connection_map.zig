@@ -18,11 +18,11 @@ pub fn addConnection(self: *Self, conn: Stream, io: std.Io) ?TEAM_WIDTH {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
-    return for (0..self.connectionMap.len) |teamId| {
-        if (self.connectionMap[teamId] == null) {
-            self.connectionMap[teamId] = conn;
+    return for (0..self.connectionMap.len) |teamIdx| {
+        if (self.connectionMap[teamIdx] == null) {
+            self.connectionMap[teamIdx] = conn;
             self.size += 1;
-            break @intCast(teamId);
+            break @intCast(teamIdx + 1);
         }
     } else null;
 }
@@ -32,9 +32,10 @@ pub fn removeConnection(self: *Self, teamId: TEAM_WIDTH, io: std.Io) void {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
-    if (self.connectionMap[teamId] != null) {
-        self.connectionMap[teamId].?.close(io);
-        self.connectionMap[teamId] = null;
+    const teamIdx = teamId - 1;
+    if (self.connectionMap[teamIdx] != null) {
+        self.connectionMap[teamIdx].?.close(io);
+        self.connectionMap[teamIdx] = null;
         self.size -= 1;
     }
 }
@@ -54,11 +55,10 @@ pub fn broadcastByte(self: *Self, data: u8, io: std.Io) void {
         const conn = maybeConn orelse continue;
 
         var writer = conn.writer(io, &writeBuff);
-        writer.interface.writeByte(data) catch {
-            conn.shutdown(io, .both) catch {};
-            continue;
-        };
-        writer.interface.flush() catch {
+        _ = writeDiff: {
+            writer.interface.writeByte(data) catch |err| break :writeDiff err;
+            writer.interface.flush() catch |err| break :writeDiff err;
+        } catch {
             conn.shutdown(io, .both) catch {};
             continue;
         };
@@ -70,7 +70,7 @@ pub fn checkValid(self: *Self, teamId: TEAM_WIDTH, io: std.Io) bool {
     self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
-    return self.connectionMap[teamId] != null;
+    return self.connectionMap[teamId - 1] != null;
 }
 
 /// Gets the number of connections in the map

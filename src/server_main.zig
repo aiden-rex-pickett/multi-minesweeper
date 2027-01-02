@@ -23,8 +23,6 @@ pub fn main(init: std.process.Init) !void {
         break :getSize GameBoard.getBytesNeeded(metadata.width, metadata.height);
     } else GameBoard.getBytesNeeded(GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value);
 
-    print("Board Size: {}\n", .{boardSize});
-
     // Heap allocate if size needed > page size, and always allocate to next multiple of 64 and aligned to cache line
     const heapAllocate: bool = boardSize > std.heap.page_size_max;
     const heapBuff: []u8 align(64) = try std.heap.page_allocator.alloc(u8, if (heapAllocate) boardSize + boardSize % 8 else 0);

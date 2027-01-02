@@ -34,7 +34,6 @@ pub fn init(allocator: std.mem.Allocator, width: u32, height: u32, numMines: u32
 
     if (numMines > width * height) return error.TooManyMines;
 
-    std.debug.print("MEM_REQ: {}\n", .{@sizeOf(Cell) * width * height});
     var board = Self{
         .cells = try allocator.alloc(Cell, width * height),
         .width = width,
@@ -160,7 +159,6 @@ pub fn revealCellFromIndex(self: *Self, flagBitset: *const FlagBitset, team: TEA
 
 /// Runs a flood fill from the provided row and column. It is assumed that the cell at row, column are valid, revealed, and have a neighbor count of 0
 fn floodFill(self: *Self, flagBitset: *const FlagBitset, team: TEAM_WIDTH, idx: u32) error{OutOfMemory}!void {
-    std.debug.print("MEM_REQ: {}\n", .{@sizeOf(u32) * self.width * self.height});
     var queue = try self.allocator.alloc(u32, self.width * self.height); // Monotonic queue
     defer self.allocator.free(queue);
 
