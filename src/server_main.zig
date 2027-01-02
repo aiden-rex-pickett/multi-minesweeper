@@ -5,28 +5,14 @@ const net = std.Io.net;
 const print = std.debug.print;
 
 const ActionQueue = @import("action_queue.zig");
-const GAME_OPTIONS = @import("game_options.zig");
 const ConnectionMap = @import("connection_map.zig");
 const ConnWorker = @import("conn_worker.zig");
 const FlagBitset = @import("flag_bitset.zig");
+const GAME_OPTIONS = @import("game_options.zig");
 const GameBoard = @import("game_board.zig");
 const GameIo = @import("game_io_interface.zig");
 const PacketType = @import("packet_types.zig");
 const StderrDebugGameIo = @import("terminal_game_io.zig");
-
-// TODO:
-//
-// Implement the networking stuff next. The general architecture is as follows:
-//   - main thread holds GameBoard, FlagBitset, ActionQueue, and whatever ServerContext is needed (tracking active connections for example)
-//   - main spwans a game thread with access to the GameBoard, FlagBitset, and ActionQueue to do all the serial game loop stuff (wait on pop from ActionQueue, apply to board, broadcast)
-//   - main listens for TCP connections and spawns per-client (at least right now) threads with pointers to ServerContext and ActionQueue, to push actions to the queue
-//
-// This means we need a thread-safe ActionQueue. This can be implemented with a Mutex and a Condition, which is a neat zig thing that allows a thread to sleep until a condition is true?
-// I am not entirely sure how it works but that seems to be the way to go so I dont wait on the queue in a busy loop.
-//
-// We also a need a client method that is simliar, polls the network for packets, parses them, pushes them onto the shared ActionQueue
-//
-// GameBoard and FlagBitset should be good for now, and updating them in the future shouldn't be that bad.
 
 pub fn main(init: std.process.Init) !void {
     const ioImpl = init.io;
@@ -37,11 +23,13 @@ pub fn main(init: std.process.Init) !void {
         break :getSize GameBoard.getBytesNeeded(metadata.width, metadata.height);
     } else GameBoard.getBytesNeeded(GAME_OPTIONS.BOARD_OPTIONS.width.value, GAME_OPTIONS.BOARD_OPTIONS.height.value);
 
-    // Heap allocate if size needed > page size
+    print("Board Size: {}\n", .{boardSize});
+
+    // Heap allocate if size needed > page size, and always allocate to next multiple of 64 and aligned to cache line
     const heapAllocate: bool = boardSize > std.heap.page_size_max;
-    const heapBuff: []u8 align(64) = try std.heap.page_allocator.alloc(u8, if (heapAllocate) boardSize else 0);
+    const heapBuff: []u8 align(64) = try std.heap.page_allocator.alloc(u8, if (heapAllocate) boardSize + boardSize % 8 else 0);
     defer if (heapAllocate) std.heap.page_allocator.free(heapBuff);
-    var stackBuff: [if (heapAllocate) 0 else boardSize]u8 align(64) = undefined;
+    var stackBuff: [if (heapAllocate) 0 else boardSize + boardSize % 8]u8 align(64) = undefined;
 
     var alloc = std.heap.FixedBufferAllocator.init(if (heapAllocate) heapBuff else &stackBuff);
     const allocInterface = alloc.allocator();
@@ -60,6 +48,7 @@ pub fn main(init: std.process.Init) !void {
     var queueBuf: [GAME_OPTIONS.MAX_TEAMS]ActionQueue.Action = undefined;
     var actionQueue = ActionQueue{ .queue = &queueBuf };
 
+    // Run the server and start the game
     const addr = try net.IpAddress.parseIp4("127.0.0.1", 8080);
 
     var server = try addr.listen(ioImpl, .{ .reuse_address = true });
