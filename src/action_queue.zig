@@ -90,8 +90,8 @@ pub fn drainBlocking(self: *Self, io: Io, out: []Action) error{ Canceled, QueueC
 }
 
 /// Open the queue, allowing push operations now
-pub fn open(self: *Self, io: Io) error{Canceled}!void {
-    try self.mutex.lock(io);
+pub fn open(self: *Self, io: Io) void {
+    self.mutex.lockUncancelable(io);
     defer self.mutex.unlock(io);
 
     self.closed = false;

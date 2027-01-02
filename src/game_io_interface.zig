@@ -7,7 +7,7 @@ const GameBoard = @import("game_board.zig");
 
 /// The required methods to be a gameIo interface
 const reqMethods = .{
-    .{ .name = "renderBoard", .signature = fn (board: *const GameBoard, flagBitset: *const FlagBitset) anyerror!void },
+    .{ .name = "renderBoard", .signature = fn (board: *const GameBoard, flagBitset: *const FlagBitset) void },
     .{ .name = "renderBoardDebug", .signature = fn (board: *const GameBoard, flagBitset: *const FlagBitset) anyerror!void },
     .{ .name = "getUserInput", .signature = fn (io: std.Io, width: u32) anyerror!Action },
 };

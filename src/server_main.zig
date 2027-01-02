@@ -96,7 +96,7 @@ pub fn main(init: std.process.Init) !void {
             waiting = true;
             print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{GAME_OPTIONS.WAIT_AFTER_READY});
             print("QUEUE LEN: {}", .{actionQueue.count});
-            const gameThread = try std.Thread.spawn(.{}, startGame, .{ &gameBoard, &actionQueue, &connMap, &started, ioImpl });
+            const gameThread = try std.Thread.spawn(.{}, gameLoop, .{ &gameBoard, &actionQueue, &connMap, &started, ioImpl });
             gameThread.setName(ioImpl, "Game") catch {};
             gameThread.detach();
         }
@@ -112,21 +112,22 @@ pub fn main(init: std.process.Init) !void {
 }
 
 /// Starts the game, waiting for WAIT_AFTER_READY seconds then sending start packets to all active connections, then runs game
-fn startGame(gameBoard: *GameBoard, actionQueue: *ActionQueue, connMap: *ConnectionMap, started: *std.atomic.Value(bool), io: std.Io) anyerror!void {
+fn gameLoop(gameBoard: *GameBoard, actionQueue: *ActionQueue, connMap: *ConnectionMap, started: *std.atomic.Value(bool), io: std.Io) noreturn {
     std.Io.sleep(io, .fromSeconds(GAME_OPTIONS.WAIT_AFTER_READY), .awake) catch {};
     started.store(true, .release);
     const numConnections = connMap.connectionCount(io);
 
     var flagArena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     var flagBitset = try FlagBitset.init(flagArena.allocator(), gameBoard.width * gameBoard.height, numConnections);
-    defer flagBitset.deinit();
+    defer flagArena.reset(.retain_capacity);
 
-    try actionQueue.open(io);
+    actionQueue.open(io);
 
     connMap.broadcastByte(@backingInt(PacketType.Prefix.GameStart), io);
 
     print("STARTING GAME\n", .{});
-    try runGame(.{ .board = gameBoard, .flags = &flagBitset }, actionQueue, io);
+    runGame(.{ .board = gameBoard, .flags = &flagBitset }, actionQueue, io);
+    started.store(false, .release);
 }
 
 /// Game context struct to wrap canonical game board operations
@@ -145,12 +146,11 @@ const GameContext = struct {
     }
 };
 
-fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anyerror!void {
+fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) void {
     comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
 
     var activeTeamsBitset: std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS) = .empty;
 
-    try actionQueue.open(io);
     var actionBuf: [256]ActionQueue.Action = undefined;
 
     gameLoop: while (true) {
@@ -187,10 +187,11 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
                         switch (result) {
                             .Exploded => {
                                 print("OH NO. CELL AT {}, {} WAS A MINE!\n", .{ clientAction.idx / gameContext.board.width, clientAction.idx % gameContext.board.width });
-                                break :gameLoop;
+                                print("TEAM {} NOW OWNS THAT CELL\n", .{gameContext.board.getCellFromIndex(clientAction.idx).?.team});
+                                activeTeamsBitset.unset(clientAction.teamId);
                             },
                             .Win => {
-                                print("YOU WIN!!!\n", .{});
+                                print("TEAM {} HIT THE LAST CELL, Game Over.\n", .{clientAction.teamId});
                                 break :gameLoop;
                             },
                             .Safe => {
@@ -204,11 +205,15 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) anye
                             },
                         }
                     } else |err| {
-                        print("MEMORY RAN OUT WHILE REVEALING CELLS, LIKELY DURING FLOOD FILL!!! {}", .{err});
+                        print("MEMORY RAN OUT WHILE REVEALING CELLS, LIKELY DURING FLOOD FILL. VALIDATE THAT UPFRONT ALLOCATION IS ENOUGH AND ALIGNED CORRECTLY{}", .{err});
                         unreachable;
                     }
+                    if (activeTeamsBitset.count() == 0) {
+                        print("ALL TEAMS DEAD! Game Over.\n", .{});
+                        break :gameLoop;
+                    }
                     print("CELLS REMAIN: {}\n", .{gameContext.board.cellsLeft});
-                    try StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
+                    StderrDebugGameIo.renderBoard(gameContext.board, gameContext.flags); // DEBUG
                 },
             }
         }

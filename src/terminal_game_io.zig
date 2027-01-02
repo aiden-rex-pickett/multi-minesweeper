@@ -9,7 +9,7 @@ const GameIo = @import("game_io_interface.zig");
 
 const Self = @This();
 
-pub fn renderBoard(board: *const GameBoard, flagBitset: *const FlagBitset) anyerror!void {
+pub fn renderBoard(board: *const GameBoard, flagBitset: *const FlagBitset) void {
     printBoard(board, flagBitset, comptime printCell);
 }
 
@@ -84,7 +84,7 @@ fn printCell(cell: GameBoard.Cell, flagged: bool) void {
     if (!cell.revealed) {
         if (flagged) print("| ⚑ ", .{}) else print("| █ ", .{});
     } else if (cell.mine) {
-        print("| 💥 ", .{});
+        print("| {s}X\x1b[0m ", .{teamColorMap(cell.team)});
     } else {
         print("| ", .{});
         print("{s}", .{teamColorMap(cell.team)});
