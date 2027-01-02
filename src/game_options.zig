@@ -91,3 +91,14 @@ fn checkBoardOptions(comptime boardOptions: BoardOptions) BoardOptions {
 
     return boardOptions;
 }
+
+/// Function to run all the checks that prevent compilation with invalid game options
+pub fn validateGameOptions() void {
+    if (!@inComptime()) @compileError("checkGameOptions can only be called at comptime");
+    if (MIN_TEAMS > MAX_TEAMS)
+        @compileError(std.fmt.comptimePrint(
+            \\Provided game options have minimum number of teams greater than the maximum number of teams
+            \\Minimum Number of teams: {}
+            \\Maximum Number of teams: {}
+        , .{ MIN_TEAMS, MAX_TEAMS }));
+}

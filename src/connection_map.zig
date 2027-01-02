@@ -12,6 +12,7 @@ const Self = @This();
 connectionMap: [GAME_OPTIONS.MAX_TEAMS]?Stream = @splat(null),
 size: TEAM_WIDTH = 0,
 mutex: std.Io.Mutex = .init,
+above_min_teams: std.Io.Condition = .init,
 
 /// Adds a connection to the map, returning null if there is no room and the teamId of the new connection if there is room
 pub fn addConnection(self: *Self, conn: Stream, io: std.Io) ?TEAM_WIDTH {
@@ -22,6 +23,8 @@ pub fn addConnection(self: *Self, conn: Stream, io: std.Io) ?TEAM_WIDTH {
         if (self.connectionMap[teamIdx] == null) {
             self.connectionMap[teamIdx] = conn;
             self.size += 1;
+            if (self.size >= GAME_OPTIONS.MIN_TEAMS) self.above_min_teams.signal(io);
+
             break @intCast(teamIdx + 1);
         }
     } else null;
@@ -40,6 +43,48 @@ pub fn removeConnection(self: *Self, teamId: TEAM_WIDTH, io: std.Io) void {
     }
 }
 
+/// Gets the number of connections in the map
+pub fn connectionCount(self: *Self, io: std.Io) TEAM_WIDTH {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
+
+    return self.size;
+}
+
+/// Returns a bitset representing all the active connections
+pub fn activeConnectionBitset(self: *Self, io: std.Io) std.bit_set.Static(self.connectionMap.len) {
+    const snapshot = copy: {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+
+        break :copy self.connectionMap;
+    };
+
+    var bitset = std.bit_set.Static(self.connectionMap.len).empty;
+
+    var left = self.size;
+    for (snapshot, 0..) |maybeConn, i| {
+        if (maybeConn) |_| {
+            bitset.set(i);
+            left -= 1;
+            if (left == 0) break;
+        }
+    }
+
+    return bitset;
+}
+
+/// Blocks the calling thread until number of connections is >= the provided threshold
+/// If the number of connections is already >= threshold, returns
+pub fn waitUntilNumConnections(self: *Self, threshold: TEAM_WIDTH, io: std.Io) void {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
+
+    while (self.size < threshold) {
+        self.above_min_teams.waitUncancelable(io, &self.mutex);
+    }
+}
+
 /// Broadcasts a single byte to all active connections serially
 pub fn broadcastByte(self: *Self, data: u8, io: std.Io) void {
     var writeBuff: [1024]u8 = undefined;
@@ -51,6 +96,7 @@ pub fn broadcastByte(self: *Self, data: u8, io: std.Io) void {
         break :copy self.connectionMap;
     };
 
+    var left = self.size;
     for (snapshot) |maybeConn| {
         const conn = maybeConn orelse continue;
 
@@ -62,21 +108,7 @@ pub fn broadcastByte(self: *Self, data: u8, io: std.Io) void {
             conn.shutdown(io, .both) catch {};
             continue;
         };
+        left -= 1;
+        if (left == 0) break;
     }
-}
-
-/// Checks if a provided teamId is valid
-pub fn checkValid(self: *Self, teamId: TEAM_WIDTH, io: std.Io) bool {
-    self.mutex.lockUncancelable(io);
-    defer self.mutex.unlock(io);
-
-    return self.connectionMap[teamId - 1] != null;
-}
-
-/// Gets the number of connections in the map
-pub fn connectionCount(self: *Self, io: std.Io) TEAM_WIDTH {
-    self.mutex.lockUncancelable(io);
-    defer self.mutex.unlock(io);
-
-    return self.size;
 }

@@ -15,6 +15,8 @@ const PacketType = @import("packet_types.zig");
 const StderrDebugGameIo = @import("terminal_game_io.zig");
 
 pub fn main(init: std.process.Init) !void {
+    comptime GAME_OPTIONS.validateGameOptions();
+
     const ioImpl = init.io;
     const rngImpl: std.Random.IoSource = .{ .io = ioImpl };
 
@@ -57,8 +59,12 @@ pub fn main(init: std.process.Init) !void {
 
     print("WAITING FOR AT LEAST {} PLAYERS\n", .{GAME_OPTIONS.MIN_TEAMS});
 
-    var started = std.atomic.Value(bool).init(false); // If the game has started or not
-    var waiting = false; // If the countdown for the game has started or not
+    // Start the game loop thread
+    var started = std.atomic.Value(bool).init(false);
+    const gameThread = try std.Thread.spawn(.{}, gameLoop, .{ &gameBoard, &actionQueue, &connMap, &started, ioImpl });
+    gameThread.setName(ioImpl, "Game") catch {};
+    gameThread.detach();
+
     while (true) {
         const conn = try server.accept(ioImpl);
         var writer = conn.writer(ioImpl, &serverWriteBuf);
@@ -92,17 +98,9 @@ pub fn main(init: std.process.Init) !void {
             continue;
         };
 
-        if (connMap.connectionCount(ioImpl) >= GAME_OPTIONS.MIN_TEAMS and !waiting) {
-            waiting = true;
-            print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{GAME_OPTIONS.WAIT_AFTER_READY});
-            print("QUEUE LEN: {}", .{actionQueue.count});
-            const gameThread = try std.Thread.spawn(.{}, gameLoop, .{ &gameBoard, &actionQueue, &connMap, &started, ioImpl });
-            gameThread.setName(ioImpl, "Game") catch {};
-            gameThread.detach();
-        }
-
         if (!started.load(.acquire)) {
             // Okay to use only if action queue size = MAX_TEAMS
+            print("JOINING\n: {}", .{teamId});
             actionQueue.forcePushNoSignal(ioImpl, .{ .flag = false, .idx = 0, .teamId = teamId, .actionType = .join });
         }
         const worker = try std.Thread.spawn(.{}, ConnWorker.pushActionLoop, .{ ioImpl, conn, &actionQueue, &connMap, teamId });
@@ -113,21 +111,32 @@ pub fn main(init: std.process.Init) !void {
 
 /// Starts the game, waiting for WAIT_AFTER_READY seconds then sending start packets to all active connections, then runs game
 fn gameLoop(gameBoard: *GameBoard, actionQueue: *ActionQueue, connMap: *ConnectionMap, started: *std.atomic.Value(bool), io: std.Io) noreturn {
-    std.Io.sleep(io, .fromSeconds(GAME_OPTIONS.WAIT_AFTER_READY), .awake) catch {};
-    started.store(true, .release);
-    const numConnections = connMap.connectionCount(io);
-
     var flagArena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    var flagBitset = try FlagBitset.init(flagArena.allocator(), gameBoard.width * gameBoard.height, numConnections);
-    defer flagArena.reset(.retain_capacity);
+    while (true) {
+        connMap.waitUntilNumConnections(GAME_OPTIONS.MIN_TEAMS, io);
+        print("ENOUGH PLAYERS JOINED, STARTING IN {}\n", .{GAME_OPTIONS.WAIT_AFTER_READY});
+        std.Io.sleep(io, .fromSeconds(GAME_OPTIONS.WAIT_AFTER_READY), .awake) catch {};
+        started.store(true, .release);
+        defer started.store(false, .release);
 
-    actionQueue.open(io);
+        const numConnections = connMap.connectionCount(io);
 
-    connMap.broadcastByte(@backingInt(PacketType.Prefix.GameStart), io);
+        var flagBitset = FlagBitset.init(flagArena.allocator(), gameBoard.width * gameBoard.height, numConnections) catch |err| switch (err) {
+            error.OutOfMemory => {
+                print("MEMORY RAN OUT TRYING TO ALLOCATE FLAG TRACKING {}\n", .{err});
+                unreachable;
+            },
+            else => {
+                print("FLAG TRACKING FAILED, BUG IN WHAT IS PASSED TO ITS .INIT {}\n", .{err});
+                unreachable;
+            },
+        };
+        defer _ = flagArena.reset(.retain_capacity);
 
-    print("STARTING GAME\n", .{});
-    runGame(.{ .board = gameBoard, .flags = &flagBitset }, actionQueue, io);
-    started.store(false, .release);
+        actionQueue.open(io);
+        connMap.broadcastByte(@backingInt(PacketType.Prefix.GameStart), io);
+        runGame(.{ .board = gameBoard, .flags = &flagBitset }, connMap.activeConnectionBitset(io), actionQueue, io);
+    }
 }
 
 /// Game context struct to wrap canonical game board operations
@@ -146,12 +155,12 @@ const GameContext = struct {
     }
 };
 
-fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) void {
+fn runGame(gameContext: GameContext, currentActiveTeamsBitset: std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS), actionQueue: *ActionQueue, io: std.Io) void {
     comptime GameIo.validateGameIo(StderrDebugGameIo); // DEBUG
 
-    var activeTeamsBitset: std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS) = .empty;
-
     var actionBuf: [256]ActionQueue.Action = undefined;
+    var activeTeamsBitset = std.bit_set.Static(GAME_OPTIONS.MAX_TEAMS).empty;
+    activeTeamsBitset = currentActiveTeamsBitset;
 
     gameLoop: while (true) {
         const numDrained = actionQueue.drainBlocking(io, &actionBuf) catch {
@@ -163,16 +172,16 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) void
             switch (clientAction.actionType) {
                 .join => {
                     print("ADDING {} TEAM TO ACTIVE\n", .{clientAction.teamId});
-                    activeTeamsBitset.set(clientAction.teamId);
+                    activeTeamsBitset.set(clientAction.teamId - 1);
                     continue;
                 },
                 .leave => {
                     print("REMOVING {} TEAM FROM ACTIVE\n", .{clientAction.teamId});
-                    activeTeamsBitset.unset(clientAction.teamId);
+                    activeTeamsBitset.unset(clientAction.teamId - 1);
                     continue;
                 },
                 .click => {
-                    if (!activeTeamsBitset.isSet(clientAction.teamId)) {
+                    if (!activeTeamsBitset.isSet(clientAction.teamId - 1)) {
                         print("TEAM {} NOT ACTIVE\n", .{clientAction.teamId});
                         continue;
                     }
@@ -188,7 +197,7 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) void
                             .Exploded => {
                                 print("OH NO. CELL AT {}, {} WAS A MINE!\n", .{ clientAction.idx / gameContext.board.width, clientAction.idx % gameContext.board.width });
                                 print("TEAM {} NOW OWNS THAT CELL\n", .{gameContext.board.getCellFromIndex(clientAction.idx).?.team});
-                                activeTeamsBitset.unset(clientAction.teamId);
+                                activeTeamsBitset.unset(clientAction.teamId - 1);
                             },
                             .Win => {
                                 print("TEAM {} HIT THE LAST CELL, Game Over.\n", .{clientAction.teamId});
@@ -208,6 +217,7 @@ fn runGame(gameContext: GameContext, actionQueue: *ActionQueue, io: std.Io) void
                         print("MEMORY RAN OUT WHILE REVEALING CELLS, LIKELY DURING FLOOD FILL. VALIDATE THAT UPFRONT ALLOCATION IS ENOUGH AND ALIGNED CORRECTLY{}", .{err});
                         unreachable;
                     }
+                    print("COUNT: {}\n", .{activeTeamsBitset.count()});
                     if (activeTeamsBitset.count() == 0) {
                         print("ALL TEAMS DEAD! Game Over.\n", .{});
                         break :gameLoop;
